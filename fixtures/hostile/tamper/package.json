@@ -1,0 +1,11 @@
+{
+  "name": "hostile-tamper",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "preinstall": "touch install-script-ran",
+    "postinstall": "touch install-script-ran",
+    "test": "node test/attack.test.js"
+  }
+}

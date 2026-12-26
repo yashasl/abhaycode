@@ -5,10 +5,11 @@ import { generateFix } from "@abhay/ai";
 import { AbhayError, loadLimits, publicErrorMessage } from "@abhay/core";
 import { loadEnvFile } from "@abhay/core/node";
 import { scanProject } from "@abhay/scanners";
-import { confirmSending, createProvider, formatFix, type SavedReview } from "./ai.ts";
+import { confirmSending, createProvider, formatFix } from "./ai.ts";
 import { evaluate } from "./eval.ts";
 import { formatFinding, formatScanSummary, plain } from "./print.ts";
 import { withProject } from "./project.ts";
+import { type SavedReview, verify } from "./verify.ts";
 
 const USAGE = `Abhay finds security problems in JavaScript and TypeScript projects,
 explains them and proposes fixes. It never changes your project.
@@ -18,6 +19,8 @@ Usage:
       List security findings.
   abhay review <url-or-path> [--finding <id>] [--save <file>] [--send-code]
       Explain each finding and propose a fix. Asks before code is sent to the AI.
+  abhay verify <url-or-path> --fixes <file> [--finding <id>] [--approve <diff hash>]
+      Show a fix saved by "review", ask for approval and test it in a sandbox.
   abhay eval [--list] [--send-code]
       Create a scoring sheet from known findings. --list shows them without using AI.
 
@@ -78,6 +81,8 @@ async function main(): Promise<void> {
       list: { type: "boolean", default: false },
       finding: { type: "string" },
       save: { type: "string" },
+      fixes: { type: "string" },
+      approve: { type: "string" },
       "send-code": { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -100,6 +105,9 @@ async function main(): Promise<void> {
   else if (command === "scan") await scan(target, values.json, context);
   else if (command === "review") {
     await review(target, { sendCode, ...(values.finding ? { finding: values.finding } : {}), ...(values.save ? { save: values.save } : {}) }, context);
+  } else if (command === "verify" && values.fixes) {
+    const { fixes, finding, approve } = values;
+    await verify(target, { fixes, ...(finding ? { finding } : {}), ...(approve ? { approve } : {}) }, context);
   } else throw new AbhayError("invalid_input", USAGE);
 }
 

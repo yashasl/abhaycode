@@ -284,9 +284,9 @@ export const removeProjectResources = (project: string): Promise<void> => remove
 /** Removes what an earlier process of the same owner left behind, for example after a crash. */
 export const removeOwnerResources = (owner: string): Promise<void> => removeByFilter(`label=${LABEL}=${owner}`);
 
-/** Lists leftovers of a session. Used by tests. */
-export async function listSessionResources(sessionId: string): Promise<string[]> {
-  const filter = ["--quiet", "--filter", `label=abhay.session=${sessionId}`];
+/** Lists containers, networks and volumes that still exist for an owner. */
+export async function listOwnerResources(owner: string): Promise<string[]> {
+  const filter = ["--quiet", "--filter", `label=${LABEL}=${owner}`];
   const lists = await Promise.all([
     dockerOk(["ps", "--all", ...filter]),
     dockerOk(["network", "ls", ...filter]),

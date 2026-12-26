@@ -1,5 +1,5 @@
 import { createInterface } from "node:readline/promises";
-import { AbhayError, AI_PROVIDER_NAME, type Finding } from "@abhay/core";
+import { AbhayError, AI_PROVIDER_NAME } from "@abhay/core";
 import { requireSetting } from "@abhay/core/node";
 import { type AiProvider, AnthropicProvider, type GeneratedFix } from "@abhay/ai";
 import { plain } from "./print.ts";
@@ -51,10 +51,4 @@ export function formatFix(fix: GeneratedFix): string {
   const total = (key: "inputTokens" | "outputTokens") => fix.attempts.reduce((sum, attempt) => sum + attempt[key], 0);
   if (fix.attempts.length > 0) lines.push(`   Model ${fix.model}, prompt ${fix.promptVersion}, ${total("inputTokens")} input and ${total("outputTokens")} output tokens`);
   return plain(`${lines.join("\n")}\n`);
-}
-
-/** What `abhay review --save` writes and `abhay verify` reads. */
-export interface SavedReview {
-  commit: string;
-  fixes: { finding: Finding; edits: { file: string; find: string; replace: string }[]; diffHash: string }[];
 }
