@@ -1,0 +1,8 @@
+[
+  { "name": "express-sample", "path": "fixtures/express-sample", "licence": "part of this repository" },
+  { "name": "ts-sample", "path": "fixtures/ts-sample", "licence": "part of this repository" },
+  { "name": "rules-sample", "path": "fixtures/rules-sample", "licence": "part of this repository" },
+  { "name": "nodegoat", "url": "https://github.com/OWASP/NodeGoat", "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8", "licence": "Apache-2.0", "skip": ["app/assets/vendor/"] },
+  { "name": "dvna", "url": "https://github.com/appsecco/dvna", "commit": "9ba473add536f66ac9007966acb2a775dd31277a", "licence": "MIT" },
+  { "name": "nodejs-goof", "url": "https://github.com/snyk-labs/nodejs-goof", "commit": "add14ba59e98240d9e00a235dd7d42cd61ae9912", "licence": "Apache-2.0" }
+]
