@@ -136,6 +136,109 @@ rules:
                   - pattern-not: "$RES.sendFile($P, {..., root: $ROOT, ...}, ...)"
           - focus-metavariable: $P
 
+  - id: prototype-pollution
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data is merged into an object. Someone can add unsafe properties such as __proto__. Pick allowed fields instead of merging the whole input.
+    metadata: { title: Prototype pollution, level: high, cwe: CWE-1321 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: Object.assign($TARGET, $DATA, ...)
+              - pattern: _.merge($TARGET, $DATA, ...)
+              - pattern: lodash.merge($TARGET, $DATA, ...)
+          - focus-metavariable: $DATA
+
+  - id: mass-assignment
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The whole request body is saved to a user record. Someone may change protected fields such as their role. Copy only fields the user is allowed to set.
+    metadata: { title: Mass assignment, level: high, cwe: CWE-915 }
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $MODEL.create($REQ.body, ...)
+              - pattern: $MODEL.update($REQ.body, ...)
+              - pattern: $MODEL.updateOne($FILTER, $REQ.body, ...)
+              - pattern: $MODEL.findOneAndUpdate($FILTER, $REQ.body, ...)
+              - pattern: new $MODEL($REQ.body)
+          - metavariable-regex: { metavariable: $REQ, regex: '^(req|request)$' }
+      - patterns:
+          - pattern-either:
+              - pattern: $MODEL.create({...$REQ.body}, ...)
+              - pattern: $MODEL.update({...$REQ.body}, ...)
+              - pattern: $MODEL.updateOne($FILTER, {...$REQ.body}, ...)
+              - pattern: $MODEL.findOneAndUpdate($FILTER, {...$REQ.body}, ...)
+              - pattern: new $MODEL({...$REQ.body})
+          - metavariable-regex: { metavariable: $REQ, regex: '^(req|request)$' }
+
+  - id: unsafe-template-rendering
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data is used as a template. Someone may run code on the server when the template is rendered. Use a fixed template and pass user data as values.
+    metadata: { title: Server-side template injection, level: critical, cwe: CWE-1336 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: ejs.render($TEMPLATE, ...)
+              - pattern: EJS.render($TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+
+  - id: unsafe-node-serialization
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Untrusted request data is deserialized with node-serialize. It can execute code on the server. Do not deserialize data from users.
+    metadata: { title: Unsafe deserialization, level: critical, cwe: CWE-502 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: unserialize($DATA, ...)
+              - pattern: serialize.unserialize($DATA, ...)
+              - pattern: nodeSerialize.unserialize($DATA, ...)
+          - focus-metavariable: $DATA
+
+  - id: nosql-where-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Request data is used in a NoSQL $where expression. Someone can change the query or run database-side code. Do not build $where from user input.
+    metadata: { title: NoSQL $where injection, level: high, cwe: CWE-943 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern: "{$where: $QUERY, ...}"
+          - focus-metavariable: $QUERY
+
+  - id: zip-slip
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: An archive entry name is used in an output path. A crafted archive can write files outside the extraction folder. Check the resolved path stays inside that folder.
+    metadata: { title: Archive path traversal, level: high, cwe: CWE-22 }
+    pattern-sources:
+      - patterns:
+          - pattern: $ENTRY.fileName
+          - metavariable-regex: { metavariable: $ENTRY, regex: '(?i)^(entry|zipEntry|archiveEntry)$' }
+      - patterns:
+          - pattern: $ENTRY.name
+          - metavariable-regex: { metavariable: $ENTRY, regex: '(?i)^(entry|zipEntry|archiveEntry)$' }
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+      - pattern: basename(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: path.join($DEST, $NAME, ...)
+              - pattern: path.resolve($DEST, $NAME, ...)
+              - pattern: join($DEST, $NAME, ...)
+          - focus-metavariable: $NAME
+
   - id: server-side-request-forgery
     mode: taint
     languages: [javascript, typescript]
@@ -154,6 +257,10 @@ rules:
               - pattern: needle.$M($U, ...)
               - pattern: http.get($U, ...)
               - pattern: https.get($U, ...)
+              - pattern: http.request($U, ...)
+              - pattern: https.request($U, ...)
+              - pattern: "axios({..., url: $U, ...})"
+              - pattern: "axios.request({..., url: $U, ...})"
           - focus-metavariable: $U
 
   - id: regex-injection
