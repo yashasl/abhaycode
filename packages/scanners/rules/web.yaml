@@ -1,0 +1,105 @@
+rules:
+  - id: reflected-xss
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text from the request is sent back inside a web page. Someone can make a link that runs their script in another person's browser. Escape the text or use a template that does.
+    metadata: { title: Cross-site scripting (XSS), level: high, cwe: CWE-79 }
+    pattern-sources: &request
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.originalUrl
+          - metavariable-regex: { metavariable: $REQ, regex: '^(req|request|_req)$' }
+    pattern-sanitizers:
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+      - pattern: Number.parseInt(...)
+      - pattern: encodeURIComponent(...)
+      - pattern: JSON.stringify(...)
+      - patterns:
+          - pattern: $ESCAPE(...)
+          - metavariable-regex: { metavariable: $ESCAPE, regex: '(?i)^.*(escape|sanitize|encode).*$' }
+      - patterns:
+          - pattern: $O.$ESCAPE(...)
+          - metavariable-regex: { metavariable: $ESCAPE, regex: '(?i)^.*(escape|sanitize|encode).*$' }
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($HTML)
+              - pattern: $RES.write($HTML)
+              - pattern: $RES.end($HTML)
+          - metavariable-pattern: { metavariable: $HTML, pattern: $A + $B }
+          - focus-metavariable: $HTML
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($HTML)
+              - pattern: $RES.write($HTML)
+              - pattern: $RES.end($HTML)
+          - metavariable-pattern: { metavariable: $HTML, pattern: '`...${$X}...`' }
+          - focus-metavariable: $HTML
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.send($HTML)
+              - pattern: $RES.write($HTML)
+              - pattern: $RES.end($HTML)
+          - metavariable-regex: { metavariable: $HTML, regex: '(?i)^(html|page|markup|output)$' }
+          - focus-metavariable: $HTML
+
+  - id: open-redirect
+    mode: taint
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: The page to visit next comes from the request. Someone can send visitors from your site to a harmful one. Allow only known paths on your own site.
+    metadata: { title: Open redirect, level: medium, cwe: CWE-601 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $RES.redirect($URL)
+              - pattern: $RES.redirect($CODE, $URL)
+          - focus-metavariable: $URL
+
+  - id: dangerous-inner-html
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This inserts text into the page as HTML. If the text can come from a user, it can run a script. Use plain text, or clean the HTML first.
+    metadata: { title: HTML inserted without cleaning, level: medium, cwe: CWE-79 }
+    pattern-either:
+      - patterns:
+          - pattern: "<$EL ... dangerouslySetInnerHTML={{__html: $X}} ... />"
+          - pattern-not: "<$EL ... dangerouslySetInnerHTML={{__html: \"...\"}} ... />"
+          - pattern-not: "<$EL ... dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(...)}} ... />"
+      - patterns:
+          - pattern-either:
+              - pattern: $EL.innerHTML = $X
+              - pattern: $EL.outerHTML = $X
+              - pattern: document.write($X)
+          - pattern-not: $EL.innerHTML = "..."
+          - pattern-not: $EL.outerHTML = "..."
+          - pattern-not: document.write("...")
+          - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+
+  - id: insecure-cookie
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This cookie turns off a browser protection. Scripts or unencrypted connections may read it. Set httpOnly and secure to true.
+    metadata: { title: Cookie without protection, level: medium, cwe: CWE-1004 }
+    pattern-either:
+      - pattern: "$RES.cookie($N, $V, {..., httpOnly: false, ...})"
+      - pattern: "$RES.cookie($N, $V, {..., secure: false, ...})"
+      - pattern: "session({..., cookie: {..., httpOnly: false, ...}, ...})"
+      - pattern: "session({..., cookie: {..., secure: false, ...}, ...})"
+
+  - id: cors-any-origin-with-credentials
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Any website may send requests with the visitor's cookies and read the answer. List the sites that may do this.
+    metadata: { title: CORS open to every site, level: medium, cwe: CWE-942 }
+    pattern-either:
+      - pattern: "cors({..., origin: true, ..., credentials: true, ...})"
+      - pattern: "cors({..., credentials: true, ..., origin: true, ...})"

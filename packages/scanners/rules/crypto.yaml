@@ -1,0 +1,76 @@
+rules:
+  - id: weak-password-hash
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: MD5 and SHA-1 are fast and broken. If this data leaks, passwords can be guessed quickly. Use scrypt, bcrypt or Argon2 with a salt for passwords, or SHA-256 for other data.
+    metadata: { title: Weak hash, level: high, cwe: CWE-328 }
+    patterns:
+      - pattern-either:
+          - pattern: createHash($ALG, ...)
+          - pattern: $C.createHash($ALG, ...)
+      - metavariable-regex: { metavariable: $ALG, regex: '(?i)^[''"`](md5|sha1|sha-1)[''"`]$' }
+
+  - id: weak-cipher
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: This encryption method is broken or hides too little. Use aes-256-gcm with a new random IV for each message.
+    metadata: { title: Weak encryption, level: high, cwe: CWE-327 }
+    patterns:
+      - pattern-either:
+          - pattern: createCipheriv($ALG, ...)
+          - pattern: $C.createCipheriv($ALG, ...)
+          - pattern: createCipher($ALG, ...)
+          - pattern: $C.createCipher($ALG, ...)
+      - metavariable-regex: { metavariable: $ALG, regex: '(?i)^[''"`](des|rc4|rc2|bf|.*-ecb).*[''"`]$' }
+
+  - id: insecure-random
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Math.random can be predicted, so it must not create secrets such as tokens. Use randomBytes or randomUUID from node:crypto.
+    metadata: { title: Predictable random value, level: medium, cwe: CWE-338 }
+    patterns:
+      - pattern-either:
+          - patterns:
+              - pattern-either:
+                  - pattern: const $NAME = <... Math.random() ...>
+                  - pattern: let $NAME = <... Math.random() ...>
+                  - pattern: var $NAME = <... Math.random() ...>
+                  - pattern: $NAME = <... Math.random() ...>
+              - metavariable-regex: { metavariable: $NAME, regex: '(?i)^.*(token|secret|password|session|nonce|otp|salt|apikey|api_key|csrf).*$' }
+          - patterns:
+              - pattern: "{..., $KEY: <... Math.random() ...>, ...}"
+              - metavariable-regex: { metavariable: $KEY, regex: '(?i)^.*(token|secret|password|session|nonce|otp|salt|apikey|api_key|csrf).*$' }
+      - pattern: Math.random()
+
+  - id: tls-verification-disabled
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The certificate check is turned off, so someone on the network can pose as the other server. Remove this setting. Add your own certificate authority if you need one.
+    metadata: { title: Certificate check turned off, level: high, cwe: CWE-295 }
+    pattern-either:
+      - patterns:
+          - pattern-inside: "{..., rejectUnauthorized: false, ...}"
+          - pattern: "rejectUnauthorized: false"
+      - pattern: process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"
+      - pattern: process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0"
+
+  - id: hardcoded-jwt-secret
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The key that signs login tokens is written in the code. Anyone who can read the code can sign in as any user. Load it from an environment variable and replace the old key.
+    metadata: { title: Signing key in the code, level: high, cwe: CWE-798 }
+    pattern-either:
+      - pattern: jwt.sign($DATA, "...", ...)
+      - pattern: jwt.verify($DATA, "...", ...)
+      - pattern: jsonwebtoken.sign($DATA, "...", ...)
+      - pattern: jsonwebtoken.verify($DATA, "...", ...)
+      - pattern: "session({..., secret: \"...\", ...})"
+
+  - id: jwt-none-algorithm
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The "none" algorithm accepts tokens without a signature, so anyone can make a valid one. Allow only the algorithm you use.
+    metadata: { title: Unsigned tokens accepted, level: critical, cwe: CWE-347 }
+    pattern-either:
+      - pattern: "$J.verify(..., {..., algorithms: [..., \"none\", ...], ...}, ...)"
+      - pattern: "$J.sign(..., {..., algorithm: \"none\", ...}, ...)"

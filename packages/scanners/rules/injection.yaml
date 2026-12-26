@@ -1,0 +1,171 @@
+rules:
+  - id: sql-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text from the request becomes part of a database query. Someone can change what the query does. Pass the value as a query parameter instead.
+    metadata: { title: SQL injection, level: critical, cwe: CWE-89 }
+    pattern-sources: &request
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+              - pattern: $REQ.originalUrl
+          - metavariable-regex: { metavariable: $REQ, regex: '^(req|request|_req|ctx\.request)$' }
+      - pattern: ctx.query
+      - pattern: ctx.params
+      - pattern: $URL.searchParams.get(...)
+    pattern-sanitizers: &numbers
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+      - pattern: Number.parseInt(...)
+      - pattern: parseFloat(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.query($SQL, ...)
+              - pattern: $DB.execute($SQL, ...)
+              - pattern: $DB.prepare($SQL, ...)
+              - pattern: $DB.raw($SQL, ...)
+              - pattern: $DB.$queryRawUnsafe($SQL, ...)
+              - pattern: $DB.$executeRawUnsafe($SQL, ...)
+              - patterns:
+                  - pattern-either:
+                      - pattern: $DB.all($SQL, ...)
+                      - pattern: $DB.get($SQL, ...)
+                      - pattern: $DB.run($SQL, ...)
+                      - pattern: $DB.exec($SQL, ...)
+                  - metavariable-regex: { metavariable: $DB, regex: '(?i)^(.*\.)?(db|database|conn|connection|client|pool|sqlite)$' }
+          - focus-metavariable: $SQL
+
+  - id: nosql-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A whole object from the request is used as a database filter. Someone can send operators such as $ne to match records they should not see. Pick each field and turn it into the expected type.
+    metadata: { title: NoSQL injection, level: high, cwe: CWE-943 }
+    pattern-sources:
+      - pattern: req.body
+      - pattern: req.query
+      - pattern: request.body
+      - pattern: request.query
+    pattern-sanitizers:
+      - pattern: String(...)
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+      - pattern: $X.toString()
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $M.findOne($F, ...)
+              - pattern: $M.findOneAndUpdate($F, ...)
+              - pattern: $M.updateOne($F, ...)
+              - pattern: $M.updateMany($F, ...)
+              - pattern: $M.deleteOne($F, ...)
+              - pattern: $M.deleteMany($F, ...)
+          - focus-metavariable: $F
+
+  - id: command-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text from the request becomes part of a shell command. Someone can run their own commands on the server. Use execFile with a list of arguments.
+    metadata: { title: Command injection, level: critical, cwe: CWE-78 }
+    pattern-sources: *request
+    pattern-sanitizers: *numbers
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: exec($CMD, ...)
+              - pattern: execSync($CMD, ...)
+              - pattern: child_process.exec($CMD, ...)
+              - pattern: child_process.execSync($CMD, ...)
+              - pattern: cp.exec($CMD, ...)
+              - pattern: cp.execSync($CMD, ...)
+              - pattern: "spawn($CMD, ..., {..., shell: true, ...})"
+          - focus-metavariable: $CMD
+
+  - id: code-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text from the request is run as program code. Someone can run anything on the server. Parse the value instead of executing it.
+    metadata: { title: Code injection, level: critical, cwe: CWE-95 }
+    pattern-sources: *request
+    pattern-sanitizers: *numbers
+    pattern-sinks:
+      - pattern: eval(...)
+      - pattern: new Function(...)
+      - pattern: vm.runInNewContext(...)
+      - pattern: vm.runInThisContext(...)
+      - patterns:
+          - pattern-either:
+              - pattern: setTimeout($CODE, ...)
+              - pattern: setInterval($CODE, ...)
+          - focus-metavariable: $CODE
+
+  - id: path-traversal
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A file path is built from the request. Someone can use ../ to reach files outside the intended folder. Resolve the path and check that it stays inside that folder.
+    metadata: { title: Path traversal, level: high, cwe: CWE-22 }
+    pattern-sources: *request
+    pattern-sanitizers:
+      - pattern: path.basename(...)
+      - pattern: basename(...)
+      - pattern: Number(...)
+      - pattern: parseInt(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: readFile($P, ...)
+              - pattern: readFileSync($P, ...)
+              - pattern: createReadStream($P, ...)
+              - pattern: writeFile($P, ...)
+              - pattern: writeFileSync($P, ...)
+              - pattern: unlink($P, ...)
+              - pattern: unlinkSync($P, ...)
+              - pattern: fs.$F($P, ...)
+              - pattern: fs.promises.$F($P, ...)
+              - patterns:
+                  - pattern: $RES.sendFile($P, ...)
+                  - pattern-not: "$RES.sendFile($P, {..., root: $ROOT, ...}, ...)"
+          - focus-metavariable: $P
+
+  - id: server-side-request-forgery
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: The server requests an address taken from the user. Someone can make it reach internal systems. Allow only a fixed list of hosts.
+    metadata: { title: Server-side request forgery, level: high, cwe: CWE-918 }
+    pattern-sources: *request
+    pattern-sanitizers: *numbers
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: fetch($U, ...)
+              - pattern: axios($U, ...)
+              - pattern: axios.$M($U, ...)
+              - pattern: got($U, ...)
+              - pattern: needle.$M($U, ...)
+              - pattern: http.get($U, ...)
+              - pattern: https.get($U, ...)
+          - focus-metavariable: $U
+
+  - id: regex-injection
+    mode: taint
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: Text from the request becomes a regular expression. Someone can send one that keeps the server busy. Escape the text or use a plain text search.
+    metadata: { title: Regular expression injection, level: medium, cwe: CWE-1333 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: new RegExp($R, ...)
+              - pattern: RegExp($R, ...)
+          - focus-metavariable: $R

@@ -1,0 +1,14 @@
+{
+  "name": "@abhay/cli",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": { "abhay": "./src/main.ts" },
+  "dependencies": {
+    "@abhay/ai": "1.0.0",
+    "@abhay/core": "1.0.0",
+    "@abhay/github": "1.0.0",
+    "@abhay/sandbox": "1.0.0",
+    "@abhay/scanners": "1.0.0"
+  }
+}

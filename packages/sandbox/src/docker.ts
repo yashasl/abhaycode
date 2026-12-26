@@ -1,0 +1,296 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { AbhayError, type Limits } from "@abhay/core";
+import { run, type RunResult } from "@abhay/core/node";
+
+/** Images are pinned by digest, so the same bytes run every time. */
+export const NODE_IMAGE = "node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214";
+export const SEMGREP_VERSION = "1.190.0";
+export const SEMGREP_IMAGE = `semgrep/semgrep:${SEMGREP_VERSION}-nonroot@sha256:450e7629f8bf35e13a25f1a0824c8cfebdebd08e7325823d8ac2cc8be189de45`;
+
+const LABEL = "abhay.owner";
+const PROJECT_LABEL = "abhay.project";
+/** The volume is mounted here. The folder belongs to user 1000 in the Node image, so new volumes do too. */
+const VOLUME_PATH = "/home/node";
+
+const docker = (args: readonly string[], timeoutMs = 60_000): Promise<RunResult> => run("docker", args, { timeoutMs });
+
+async function dockerOk(args: readonly string[], timeoutMs?: number): Promise<string> {
+  const result = await docker(args, timeoutMs);
+  if (result.code !== 0) {
+    throw new AbhayError("sandbox_failed", `Docker could not complete "${args[0]} ${args[1] ?? ""}". Check that Docker is running.`, {
+      cause: new Error(result.stderr.slice(0, 2000)),
+    });
+  }
+  return result.stdout.trim();
+}
+
+export async function ensureImage(image: string): Promise<void> {
+  let present: RunResult;
+  try {
+    present = await docker(["image", "inspect", "--format", "{{.Id}}", image]);
+  } catch (error) {
+    throw new AbhayError("sandbox_failed", "The docker command was not found. Install Docker and try again.", { cause: error });
+  }
+  if (present.code === 0) return;
+  await dockerOk(["pull", "--quiet", image], 15 * 60_000);
+}
+
+export type StopReason = "timeout" | "memory" | "disk" | "aborted";
+
+export interface StepOptions {
+  image: string;
+  command: readonly string[];
+  volumes?: readonly { name: string; path: string; readOnly?: boolean }[];
+  workdir?: string;
+  env?: Readonly<Record<string, string>>;
+  /** Name of a Docker network. The default is no network at all. */
+  network?: string;
+  timeoutMs: number;
+  maxOutputBytes?: number;
+  input?: NodeJS.ReadableStream;
+  /** For the platform's own maintenance commands only. Project code always runs as user 1000 with no capabilities. */
+  trustedRoot?: { capability: string };
+}
+
+export interface StepResult {
+  exitCode: number | null;
+  output: string;
+  stdout: string;
+  truncated: boolean;
+  durationMs: number;
+  stopped?: StopReason;
+}
+
+/**
+ * Owns every container, volume and network of one scan or verification.
+ * Call `cleanup` in a `finally` block.
+ */
+export class DockerSession {
+  readonly id = randomUUID().slice(0, 13);
+  readonly #labels: string[];
+  readonly #limits: Limits;
+  readonly #signal: AbortSignal | undefined;
+  readonly #background: Promise<unknown>[] = [];
+  #counter = 0;
+  #diskExceeded = false;
+
+  constructor(options: { owner: string; project?: string; limits: Limits; signal?: AbortSignal }) {
+    this.#labels = ["--label", `${LABEL}=${options.owner}`, "--label", `abhay.session=${this.id}`];
+    if (options.project) this.#labels.push("--label", `${PROJECT_LABEL}=${options.project}`);
+    this.#limits = options.limits;
+    this.#signal = options.signal;
+  }
+
+  #name(kind: string): string {
+    this.#counter += 1;
+    return `abhay-${this.id}-${kind}-${this.#counter}`;
+  }
+
+  async createVolume(): Promise<string> {
+    const name = this.#name("vol");
+    await dockerOk(["volume", "create", ...this.#labels, name]);
+    return name;
+  }
+
+  async createNetwork(options: { internal: boolean }): Promise<string> {
+    const name = this.#name("net");
+    const args = ["network", "create", ...this.#labels];
+    if (options.internal) {
+      // "isolated" also removes the host's own address from the network.
+      args.push("--internal", "--opt", "com.docker.network.bridge.gateway_mode_ipv4=isolated");
+    }
+    await dockerOk([...args, name]);
+    return name;
+  }
+
+  #containerArgs(name: string, options: StepOptions): string[] {
+    const { memoryMb, cpus, pids } = this.#limits;
+    const args = [
+      "--name", name,
+      ...this.#labels,
+      "--user", options.trustedRoot ? "0:0" : "1000:1000",
+      "--cap-drop", "ALL",
+      "--security-opt", "no-new-privileges",
+      "--read-only",
+      "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
+      "--memory", `${memoryMb}m`,
+      "--memory-swap", `${memoryMb}m`,
+      "--cpus", String(cpus),
+      "--pids-limit", String(pids),
+      "--ulimit", "core=0",
+      "--ulimit", "nofile=8192:8192",
+      "--network", options.network ?? "none",
+      "--hostname", "sandbox",
+      "--log-driver", "none",
+      "--init",
+      "--pull", "never",
+      "--workdir", options.workdir ?? "/tmp",
+    ];
+    if (options.trustedRoot) args.push("--cap-add", options.trustedRoot.capability);
+    for (const volume of options.volumes ?? []) {
+      args.push("--mount", `type=volume,src=${volume.name},dst=${volume.path}${volume.readOnly ? ",readonly" : ""}`);
+    }
+    // Docker can copy proxy settings from the host into containers. Empty values prevent that.
+    const env: Record<string, string> = {
+      HOME: "/tmp",
+      HTTP_PROXY: "", HTTPS_PROXY: "", NO_PROXY: "", FTP_PROXY: "", ALL_PROXY: "",
+      http_proxy: "", https_proxy: "", no_proxy: "", ftp_proxy: "", all_proxy: "",
+      ...options.env,
+    };
+    for (const [key, value] of Object.entries(env)) args.push("--env", `${key}=${value}`);
+    return args;
+  }
+
+  /** Runs one short-lived container and always removes it. */
+  async runStep(options: StepOptions): Promise<StepResult> {
+    if (this.#signal?.aborted) return { exitCode: null, output: "", stdout: "", truncated: false, durationMs: 0, stopped: "aborted" };
+    const name = this.#name("step");
+    const started = performance.now();
+    const args = ["run", ...(options.input ? ["--interactive"] : []), ...this.#containerArgs(name, options), options.image, ...options.command];
+    const process = run("docker", args, { input: options.input, maxOutputBytes: options.maxOutputBytes ?? this.#limits.logBytes });
+
+    let stopped: StopReason | undefined;
+    let settled = false;
+    const deadline = Date.now() + options.timeoutMs;
+    const watch = (async () => {
+      while (!settled) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (settled) return;
+        if (!stopped) {
+          if (this.#signal?.aborted) stopped = "aborted";
+          else if (this.#diskExceeded) stopped = "disk";
+          else if (Date.now() > deadline) stopped = "timeout";
+        }
+        // Repeat until the container is gone, because it may still be starting.
+        if (stopped) await docker(["kill", name]);
+      }
+    })();
+
+    try {
+      const result = await process;
+      settled = true;
+      if (!stopped) {
+        const oom = await docker(["inspect", "--format", "{{.State.OOMKilled}}", name]);
+        if (oom.stdout.trim() === "true") stopped = "memory";
+      }
+      // 125 means that Docker itself failed, for example because an image is missing.
+      if (result.code === 125 && !stopped) {
+        throw new AbhayError("sandbox_failed", "Docker could not start a sandbox container.", { cause: new Error(result.stderr.slice(0, 2000)) });
+      }
+      return {
+        exitCode: result.code,
+        output: result.output,
+        stdout: result.stdout,
+        truncated: result.truncated,
+        durationMs: Math.round(performance.now() - started),
+        ...(stopped ? { stopped } : {}),
+      };
+    } finally {
+      settled = true;
+      await watch;
+      await docker(["rm", "--force", "--volumes", name]);
+    }
+  }
+
+  /** Starts a container that keeps running until `cleanup`. */
+  async startBackground(options: Omit<StepOptions, "timeoutMs" | "input">): Promise<string> {
+    const name = this.#name("bg");
+    await dockerOk(["run", "--detach", ...this.#containerArgs(name, { ...options, timeoutMs: 0 }), options.image, ...options.command]);
+    return name;
+  }
+
+  async connect(network: string, container: string): Promise<void> {
+    await dockerOk(["network", "connect", network, container]);
+  }
+
+  /** Stops the current step when the volumes together use more than the disk limit. */
+  async watchDisk(volumes: readonly string[]): Promise<void> {
+    const script = `while sleep 1; do used=$(du -smc /watch/* 2>/dev/null | tail -n 1 | cut -f 1); [ "\${used:-0}" -gt ${this.#limits.diskMb} ] && exit 42; done`;
+    const name = await this.startBackground({
+      image: NODE_IMAGE,
+      command: ["sh", "-c", script],
+      volumes: volumes.map((volume, index) => ({ name: volume, path: `/watch/${index}`, readOnly: true })),
+      // Project code can make folders unreadable to its own user. This lets the size check read them anyway.
+      trustedRoot: { capability: "DAC_READ_SEARCH" },
+    });
+    this.#background.push(
+      docker(["wait", name], this.#limits.verificationMs * 2).then((result) => {
+        if (result.stdout.trim() === "42") this.#diskExceeded = true;
+      }),
+    );
+  }
+
+  /** Copies a host folder into `<volume>/<destination>` as a tar stream. Nothing on the host is mounted. */
+  async copyIn(volume: string, source: string, destination: string): Promise<void> {
+    const tar = spawn("tar", ["-C", source, "--exclude=./.git", "--exclude=./node_modules", "-cf", "-", "."], {
+      stdio: ["ignore", "pipe", "ignore"],
+      shell: false,
+    });
+    const tarExit = new Promise<number | null>((resolve, reject) => {
+      tar.on("error", reject);
+      tar.on("close", resolve);
+    });
+    tarExit.catch(() => undefined);
+    const target = `${VOLUME_PATH}/${destination}`;
+    const step = await this.runStep({
+      image: NODE_IMAGE,
+      command: ["sh", "-c", 'mkdir -p "$1" && tar -xf - -C "$1"', "sh", target],
+      volumes: [{ name: volume, path: VOLUME_PATH }],
+      input: tar.stdout,
+      timeoutMs: 120_000,
+    });
+    if (step.exitCode !== 0) tar.kill("SIGKILL");
+    if (step.stopped === "aborted") throw new AbhayError("sandbox_failed", "The run was cancelled.");
+    if (step.exitCode !== 0 || (await tarExit) !== 0) {
+      throw new AbhayError("sandbox_failed", "The project could not be copied into the sandbox.", { cause: new Error(step.output.slice(0, 2000)) });
+    }
+  }
+
+  /** Copies everything from one volume to another without running project code. */
+  async copyVolume(from: string, to: string): Promise<void> {
+    const step = await this.runStep({
+      image: NODE_IMAGE,
+      command: ["cp", "-a", "/from/.", `${VOLUME_PATH}/`],
+      volumes: [{ name: from, path: "/from", readOnly: true }, { name: to, path: VOLUME_PATH }],
+      timeoutMs: 180_000,
+    });
+    if (step.stopped === "disk") throw new AbhayError("limit_reached", "The installed project is larger than the disk limit.");
+    if (step.exitCode !== 0) {
+      throw new AbhayError("sandbox_failed", "The installed project could not be copied.", { cause: new Error(step.output.slice(0, 2000)) });
+    }
+  }
+
+  async cleanup(): Promise<void> {
+    await removeByFilter(`label=abhay.session=${this.id}`);
+    await Promise.allSettled(this.#background);
+  }
+}
+
+async function removeByFilter(filter: string): Promise<void> {
+  const ids = async (args: string[]) => (await dockerOk([...args, "--quiet", "--filter", filter])).split("\n").filter(Boolean);
+  const containers = await ids(["ps", "--all"]);
+  if (containers.length > 0) await docker(["rm", "--force", "--volumes", ...containers]);
+  const networks = await ids(["network", "ls"]);
+  if (networks.length > 0) await docker(["network", "rm", ...networks]);
+  const volumes = await ids(["volume", "ls"]);
+  if (volumes.length > 0) await docker(["volume", "rm", "--force", ...volumes]);
+  const left = [...(await ids(["ps", "--all"])), ...(await ids(["network", "ls"])), ...(await ids(["volume", "ls"]))];
+  if (left.length > 0) throw new AbhayError("sandbox_failed", "Some sandbox containers or volumes could not be removed.");
+}
+
+/** Removes everything that belongs to one project. */
+export const removeProjectResources = (project: string): Promise<void> => removeByFilter(`label=${PROJECT_LABEL}=${project}`);
+/** Removes what an earlier process of the same owner left behind, for example after a crash. */
+export const removeOwnerResources = (owner: string): Promise<void> => removeByFilter(`label=${LABEL}=${owner}`);
+
+/** Lists leftovers of a session. Used by tests. */
+export async function listSessionResources(sessionId: string): Promise<string[]> {
+  const filter = ["--quiet", "--filter", `label=abhay.session=${sessionId}`];
+  const lists = await Promise.all([
+    dockerOk(["ps", "--all", ...filter]),
+    dockerOk(["network", "ls", ...filter]),
+    dockerOk(["volume", "ls", ...filter]),
+  ]);
+  return lists.flatMap((text) => text.split("\n").filter(Boolean));
+}
