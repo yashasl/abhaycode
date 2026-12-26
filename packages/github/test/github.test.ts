@@ -45,7 +45,12 @@ describe("cloning", () => {
   let remote: string;
   let first: string;
   const git = (...args: string[]) =>
-    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: path.join(folder, "source"), encoding: "utf8" }).trim();
+    execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], {
+      cwd: path.join(folder, "source"),
+      encoding: "utf8",
+      // Personal or system settings, such as Git LFS, must not change the test repository.
+      env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    }).trim();
 
   beforeAll(async () => {
     folder = await mkdtemp(path.join(tmpdir(), "abhay-clone-"));
