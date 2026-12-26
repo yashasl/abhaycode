@@ -1,0 +1,79 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-inset: var(--inset);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-critical: var(--critical);
+  --color-high: var(--high);
+  --color-medium: var(--medium);
+  --color-low: var(--low);
+  --color-good: var(--good);
+  --color-added: var(--added);
+  --color-removed: var(--removed);
+  --color-marked: var(--marked);
+  --font-sans: ui-sans-serif, system-ui, "Segoe UI", "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: light dark;
+  --page: #f6f7f5;
+  --panel: #ffffff;
+  --inset: #eff1ee;
+  --line: #d5dad4;
+  --ink: #18211d;
+  --soft: #55615a;
+  --accent: #17594a;
+  --on-accent: #ffffff;
+  --critical: #a3123a;
+  --high: #a83a0c;
+  --medium: #7d5700;
+  --low: #3d5a80;
+  --good: #1a6b3c;
+  --added: #dcf3e3;
+  --removed: #fbe3e4;
+  --marked: #fdf0cc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #111614;
+    --panel: #1a211e;
+    --inset: #232b27;
+    --line: #37423c;
+    --ink: #e7ece9;
+    --soft: #a3b0a9;
+    --accent: #7dd3b8;
+    --on-accent: #0b211a;
+    --critical: #ff8fab;
+    --high: #ffa477;
+    --medium: #ecc35f;
+    --low: #9dbfe8;
+    --good: #7fd8a0;
+    --added: #173b26;
+    --removed: #472127;
+    --marked: #453a17;
+  }
+}
+
+@layer base {
+  body { @apply bg-page text-ink font-sans leading-relaxed antialiased; }
+  h1 { @apply text-2xl font-semibold tracking-tight text-balance; }
+  h2 { @apply text-lg font-semibold; }
+  h3 { @apply font-semibold; }
+  a { @apply text-accent underline underline-offset-2 hover:no-underline; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  button { @apply cursor-pointer disabled:cursor-not-allowed; }
+}
+
+@layer components {
+  .panel { @apply rounded-lg border border-line bg-panel p-4 sm:p-5; }
+  .field { @apply w-full rounded-md border border-line bg-page px-3 py-2; }
+  .code { @apply overflow-x-auto rounded-md border border-line bg-inset font-mono text-[13px] leading-6; }
+}

@@ -21,10 +21,14 @@
     "abhay": "node apps/cli/src/main.ts",
     "postinstall": "npm run generate --workspace @abhay/db",
     "database": "docker compose up --detach --wait && npm run migrate --workspace @abhay/db",
-    "worker": "node apps/worker/src/main.ts"
+    "worker": "node apps/worker/src/main.ts",
+    "build": "npm run build --workspace @abhay/web",
+    "start": "npm run build && node scripts/start.ts",
+    "test:e2e": "npm run build && playwright test"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
     "@types/pg": "8.23.1",
     "eslint": "10.17.0",
