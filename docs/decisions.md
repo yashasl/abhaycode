@@ -14,6 +14,19 @@ Each entry gives the decision and its reason.
 - **Our own Semgrep rules.** The rules published by Semgrep have a licence that limits redistribution. The rules in `packages/scanners/rules` were written for this project, so there is no licence question. They cover fewer patterns than the public registry. The rules version is a hash of the rule files.
 - **No bind mounts.** Projects are copied into Docker volumes as a tar stream. No host folder is visible to a container, and SELinux needs no special labels.
 
+## Decisions made while building the whole base version
+
+- **Newer `effect` and `mysql2`** are set in `overrides`, because the versions that Prisma asks for have known security problems.
+- **No automatic change of AI model.** When the model declines, the finding is shown without a fix.
+- **Secrets are put back only on this computer.** The AI sees placeholders and can use them to find text.
+- **Verification uses two volumes,** and the rescan runs beside the other checks on clean copies.
+- **Asking for a different change replaces the fix at once,** so the old one can no longer be approved.
+- **Dismissed findings stay dismissed in later scans** when the fingerprint is the same.
+- **Jobs hold only record ids,** and database indexes allow one active job of each kind.
+- **One worker per database,** enforced by a database lock.
+- **Pull requests use only the GitHub API.** Repeating a job reuses its branch. A branch with other content is never changed.
+- **Frontend and backend are separate folders in the web app.** Pages and API files stay thin.
+
 ## Working method
 
 - **All seven phases were built in one go.** The master prompt asks for a stop after each phase. The project owner later asked for the whole base version at once, with commits pushed to GitHub. The hand scoring of at least 30 AI fixes (phase 3) is still to be done by the owner.

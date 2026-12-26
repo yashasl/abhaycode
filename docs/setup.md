@@ -1,0 +1,44 @@
+# Setup guide
+
+## Tools
+
+Install Node.js 26, Git and Docker with Compose. Your user must be able to run `docker` without `sudo`.
+
+## Settings
+
+Copy `.env.example` to `.env`. Git ignores this file. Never share it. Restart Abhay after a change.
+
+| Setting | Value |
+|---|---|
+| `DATABASE_URL` | `postgresql://abhay:abhay@127.0.0.1:5433/abhay`. Only this computer can connect. |
+| `AI_API_KEY` | A key from the [Claude Console](https://platform.claude.com/). Requests are charged to that account. |
+| `AI_MODEL` | For example `claude-opus-5-6`. This model needs 30-day data retention at the provider. |
+| `GITHUB_TOKEN` | Needed only for pull requests. |
+
+For `GITHUB_TOKEN`, create a fine-grained token on GitHub. Select only the repositories you want to use, and allow Contents (read and write) and Pull requests (read and write).
+
+The limits for time, memory and size are in `packages/core/src/limits.ts`, with the name of the setting that changes each one.
+
+## First steps
+
+1. Run `npm install`, `npm run database` and `npm start`.
+2. Open <http://127.0.0.1:3000> and choose **Open the sample project**.
+3. Open a finding and read what the scanner found.
+4. Choose **Explain and propose a fix**. The page first says what is sent to the AI provider.
+5. Read the change. Approve it, reject it or ask for a different one.
+6. Choose **Test the change** and look at each check.
+7. For your own repository, you can then open a pull request. Review and merge it on GitHub.
+
+## Problems
+
+| Problem | What to do |
+|---|---|
+| The database could not be reached | Run `npm run database` |
+| A job stays at "waiting to start" | Check that the worker is running and read its messages |
+| Another worker is already running | Stop the other one. Only one worker can use a database |
+| Docker errors | Check that `docker ps` works without `sudo` |
+| A setting is missing | Add it to `.env` and start Abhay again |
+
+## Remove everything
+
+Delete your projects in the web app first. Then run `docker compose down --volumes`, which deletes the database, and delete this folder.

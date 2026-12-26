@@ -1,0 +1,21 @@
+# Security review of version 1.0
+
+The developer's own comparison with sections 8 to 10 of the master prompt. No outside person has reviewed the platform.
+
+| Area | State |
+|---|---|
+| AI answers | Checked strictly, with at most three attempts. The AI has no tools and cannot approve. Edits stay in the file with the finding. Hidden characters are refused. |
+| Secrets sent to the AI | Removed by pattern. **Gap:** unusual secrets can be missed. |
+| Scanning | Project code is not run. The scanner has no network. |
+| Verification | Project code runs only in limited containers. Tests with hostile projects cover network, memory, processes, disk, time, logs and tampering. **Gap:** containers share the kernel of the computer. |
+| Web app | Available on 127.0.0.1 only, with Host and Origin checks and a strict content security policy. **Gap:** there is no sign-in, so other users of the same computer can use it. |
+| Keys | The web app does not get the AI and GitHub keys when it is started with `npm start`. |
+| Stored data | **Gap:** code, diffs and logs are stored unencrypted until the project is deleted. |
+| Forced stops | **Gap:** a forced stop of the command-line tool can leave containers. |
+
+Two details differ from the master prompt:
+
+- Each verification uses two volumes. The fix is applied to its own copy before any project code runs, so the original code cannot tamper with it.
+- A helper container measures disk use as root with one read-only capability. It never runs project code.
+
+"Verified" depends on the rules and on the tests of the project. It does not show that a project is secure.
