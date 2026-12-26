@@ -1,0 +1,16 @@
+{
+  "name": "abhay-ts-sample",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deliberately vulnerable sample. Do not deploy.",
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "6.0.3"
+  }
+}

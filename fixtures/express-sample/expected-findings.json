@@ -1,0 +1,10 @@
+[
+  { "rule": "sql-injection", "severity": "critical", "file": "src/users.js", "line": 9 },
+  { "rule": "path-traversal", "severity": "high", "file": "src/files.js", "line": 13 },
+  { "rule": "command-injection", "severity": "critical", "file": "src/files.js", "line": 22 },
+  { "rule": "reflected-xss", "severity": "high", "file": "src/pages.js", "line": 7 },
+  { "rule": "open-redirect", "severity": "medium", "file": "src/pages.js", "line": 12 },
+  { "rule": "weak-password-hash", "severity": "high", "file": "src/account.js", "line": 8 },
+  { "rule": "insecure-random", "severity": "medium", "file": "src/account.js", "line": 12 },
+  { "rule": "code-injection", "severity": "critical", "file": "src/account.js", "line": 18 }
+]

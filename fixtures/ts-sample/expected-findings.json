@@ -1,0 +1,4 @@
+[
+  { "rule": "insecure-random", "severity": "medium", "file": "src/session.ts", "line": 7 },
+  { "rule": "tls-verification-disabled", "severity": "high", "file": "src/client.ts", "line": 4 }
+]
