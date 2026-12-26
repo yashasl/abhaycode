@@ -1,3 +1,5 @@
+import { AbhayError } from "@abhay/core";
+import pg from "pg";
 import { PgBoss } from "pg-boss";
 
 export const JOB_NAMES = ["scan", "fix", "verification", "pull-request", "delete-project"] as const;
@@ -29,5 +31,24 @@ export async function connectQueue(url: string, options: { worker: boolean; onEr
       });
     },
     close: () => boss.stop({ graceful: false }),
+  };
+}
+
+/** Makes sure that only one worker uses a database. PostgreSQL frees the lock when the worker ends, even after a crash. */
+export async function lockWorker(url: string, onLost: () => void): Promise<{ release: () => Promise<void> }> {
+  const client = new pg.Client({ connectionString: url, keepAlive: true });
+  await client.connect();
+  const { rows } = await client.query<{ locked: boolean }>("SELECT pg_try_advisory_lock(2243, 1) AS locked");
+  if (!rows[0]?.locked) {
+    await client.end();
+    throw new AbhayError("conflict", "Another worker is already running for this database. Stop it first.");
+  }
+  client.on("error", onLost);
+  return {
+    release: () => {
+      client.off("error", onLost);
+      client.on("error", () => undefined);
+      return client.end();
+    },
   };
 }

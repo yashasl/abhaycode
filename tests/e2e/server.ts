@@ -15,7 +15,7 @@ const database = await createTestDatabase("abhay_test_e2e");
 const db = createDatabase(database.url);
 const provider = sampleProjectProvider();
 const dataFolder = await mkdtemp(path.join(tmpdir(), "abhay-e2e-"));
-const worker = await startWorker({ db, limits: loadLimits(), dataFolder, owner: "test-e2e", aiProvider: () => provider, log: console.log }, database.url);
+const worker = await startWorker({ db, limits: loadLimits(), dataFolder, owner: "test-e2e", aiProvider: () => provider, githubToken: () => "test-token", log: console.log }, database.url);
 const web = spawn(process.execPath, [path.join(REPOSITORY_ROOT, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", port], {
   cwd: path.join(REPOSITORY_ROOT, "apps/web"),
   env: { ...process.env, DATABASE_URL: database.url, NEXT_TELEMETRY_DISABLED: "1" },

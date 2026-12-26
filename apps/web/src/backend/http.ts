@@ -36,7 +36,7 @@ export function route(handler: (context: Context) => Promise<Response>) {
 }
 
 /** Reads and checks a JSON body. */
-export async function readBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+export async function readBody<T>(request: Request, schema: z.ZodType<T, unknown>): Promise<T> {
   if (!request.headers.get("content-type")?.startsWith("application/json")) throw new AbhayError("invalid_input", "Send the request as JSON.");
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY) throw new AbhayError("invalid_input", "The request is too large.");
   const text = await request.text();

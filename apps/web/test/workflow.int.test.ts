@@ -24,7 +24,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = database.url;
   db = createDatabase(database.url);
   dataFolder = await mkdtemp(path.join(tmpdir(), "abhay-data-"));
-  worker = await startWorker({ db, limits: loadLimits(), dataFolder, owner, aiProvider: () => provider, log: (line) => logs.push(line) }, database.url);
+  worker = await startWorker({ db, limits: loadLimits(), dataFolder, owner, aiProvider: () => provider, githubToken: () => "test-token", log: (line) => logs.push(line) }, database.url);
 });
 afterAll(async () => {
   await worker.stop();
@@ -42,6 +42,10 @@ async function waitFor(check: () => Promise<ApiResult>, ready: (body: ApiResult[
   throw new Error(`Timed out. Worker log:\n${logs.join("\n")}`);
 }
 const settled = (status: string) => status === "completed" || status === "failed";
+
+it("refuses a second worker for the same database", async () => {
+  await expect(startWorker({ db, limits: loadLimits(), dataFolder, owner: "test-second", aiProvider: () => provider, githubToken: () => "", log: () => undefined }, database.url)).rejects.toThrow("Another worker");
+});
 
 describe("from import to a verified fix, through the API", () => {
   let projectId: string;

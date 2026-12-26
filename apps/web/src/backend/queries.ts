@@ -37,7 +37,7 @@ export const getFinding = (db: Database, id: string) =>
       explanations: { orderBy: { createdAt: "desc" }, take: 1 },
       fixes: {
         orderBy: { revision: "desc" },
-        include: { decisions: { orderBy: { createdAt: "asc" } }, verifications: { orderBy: { createdAt: "desc" } } },
+        include: { decisions: { orderBy: { createdAt: "asc" } }, verifications: { orderBy: { createdAt: "desc" } }, pullRequest: true },
       },
       fixRequests: { orderBy: { createdAt: "desc" }, take: 1 },
     },

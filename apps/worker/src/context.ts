@@ -11,7 +11,13 @@ export interface WorkerContext {
   owner: string;
   /** Creates the AI provider. Throws a clear error when a setting is missing. */
   aiProvider: () => AiProvider;
+  /** Returns the token, or throws a clear error when the setting is missing. */
+  githubToken: () => string;
+  /** Tests replace this to avoid real requests to GitHub. */
+  fetch?: typeof globalThis.fetch;
   log: (message: string) => void;
+  /** Called when the worker cannot continue. */
+  onFatal?: () => void;
 }
 
 /** Lets the deletion of a project stop everything that is running for it. */

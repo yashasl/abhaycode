@@ -1,16 +1,16 @@
-import { DECISION_ACTIONS, FINDING_STATUSES, SEVERITIES } from "@abhay/core";
+import { DECISION_ACTIONS, FINDING_STATUSES, SEVERITIES, showHiddenCharacters } from "@abhay/core";
 import { z } from "zod";
 
 export const newProjectSchema = z.union([z.strictObject({ repositoryUrl: z.string().max(300) }), z.strictObject({ sample: z.literal(true) })]);
 
-export const dismissSchema = z.strictObject({ reason: z.string().trim().min(3, "Give a reason of at least 3 characters.").max(1000) });
+export const dismissSchema = z.strictObject({ reason: z.string().trim().min(3, "Give a reason of at least 3 characters.").max(1000).transform(showHiddenCharacters) });
 
 export const fixRequestSchema = z.strictObject({ consent: z.boolean().default(false) });
 
 export const decisionSchema = z.strictObject({
   action: z.enum(DECISION_ACTIONS),
   diffHash: z.string().regex(/^[0-9a-f]{64}$/, "The hash of the diff is missing."),
-  comment: z.string().trim().max(2000).optional(),
+  comment: z.string().trim().max(2000).transform(showHiddenCharacters).optional(),
 });
 
 export const findingFilterSchema = z.object({
@@ -18,3 +18,6 @@ export const findingFilterSchema = z.object({
   status: z.enum(FINDING_STATUSES).optional().catch(undefined),
 });
 export type FindingFilter = z.infer<typeof findingFilterSchema>;
+
+/** A pull request is visible to others, so the user must confirm it each time. */
+export const pullRequestSchema = z.strictObject({ confirmed: z.literal(true, "Confirm that you want to open a pull request.") });

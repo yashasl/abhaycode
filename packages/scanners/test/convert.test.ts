@@ -32,6 +32,11 @@ describe("Semgrep conversion", () => {
     expect(new Set(scan.findings.map((f) => f.fingerprint)).size).toBe(3);
   });
 
+  it("makes hidden characters visible in the snippet", async () => {
+    const scan = await convertSemgrepOutput(JSON.stringify(output([result(1)])), { rulesVersion: "t", read: async () => "a\u202eb\u0000" });
+    expect(scan.findings[0]?.snippet).toBe("a[U+202E]b[U+0000]");
+  });
+
   it("reports files that could not be read", async () => {
     const scan = await convert(output([], [{ level: "warn", message: "Syntax error", path: "src/b.js" }]));
     expect(scan.unparsedFiles).toEqual(["src/b.js"]);

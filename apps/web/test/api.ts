@@ -1,5 +1,6 @@
 import * as decisions from "../src/app/api/fixes/[id]/decisions/route.ts";
 import * as verifications from "../src/app/api/fixes/[id]/verifications/route.ts";
+import * as pullRequest from "../src/app/api/fixes/[id]/pull-request/route.ts";
 import * as dismiss from "../src/app/api/findings/[id]/dismiss/route.ts";
 import * as fixes from "../src/app/api/findings/[id]/fixes/route.ts";
 import * as projects from "../src/app/api/projects/route.ts";
@@ -20,6 +21,7 @@ const ROUTES: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/findings\/([^/]+)\/fixes$/, fixes],
   [/^\/api\/fixes\/([^/]+)\/decisions$/, decisions],
   [/^\/api\/fixes\/([^/]+)\/verifications$/, verifications],
+  [/^\/api\/fixes\/([^/]+)\/pull-request$/, pullRequest],
   [/^\/api\/verifications\/([^/]+)$/, verification],
 ];
 

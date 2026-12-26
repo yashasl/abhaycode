@@ -4,7 +4,7 @@ import { loadRecord } from "#backend/page-data.ts";
 import { getFinding } from "#backend/queries.ts";
 import { CodeView } from "#frontend/components/code-view.tsx";
 import { DiffView } from "#frontend/components/diff-view.tsx";
-import { DecisionForm, DismissForm, RequestFix, VerifyButton } from "#frontend/components/finding-actions.tsx";
+import { DecisionForm, DismissForm, OpenPullRequest, RequestFix, VerifyButton } from "#frontend/components/finding-actions.tsx";
 import { JobProgress } from "#frontend/components/job-progress.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { FIX_STATUS, formatTime, SEVERITY_LABELS, VERIFICATION_RESULT } from "#frontend/lib/format.ts";
@@ -25,6 +25,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   const canAsk = open && !preparing && (!fix || ["rejected", "replaced", "failed", "inconclusive"].includes(fix.status));
   const canVerify = fix && open && !preparing && canChangeFixStatus(fix.status, "verifying");
   const [verification] = fix?.verifications ?? [];
+  const pullRequest = fix?.pullRequest;
 
   return (
     <>
@@ -96,6 +97,27 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
                 <h3>Test the change</h3>
                 <p className="mb-3">Abhay copies the project into a sandbox, applies this exact change, runs the build, type check and tests, and scans again. This can take up to 10 minutes.</p>
                 <VerifyButton fixId={fix.id} again={Boolean(verification)} />
+              </div>
+            )}
+            {fix.status === "verified" && (
+              <div className="mt-5 grid gap-3 border-t border-line pt-4">
+                <h3>Send the change to GitHub</h3>
+                {scan.project.repositoryUrl ? (
+                  <>
+                    {pullRequest && <JobProgress status={pullRequest.status} since={pullRequest.updatedAt} title="Pull request" />}
+                    {pullRequest?.status === "failed" && <Notice tone="critical" title="The pull request was not opened">{pullRequest.error}</Notice>}
+                    {(!pullRequest || pullRequest.status === "failed") && <OpenPullRequest fixId={fix.id} repositoryUrl={scan.project.repositoryUrl} again={Boolean(pullRequest)} />}
+                  </>
+                ) : (
+                  <p>The sample project is not on GitHub, so this is the last step. For your own repository, you could open a pull request here.</p>
+                )}
+              </div>
+            )}
+            {pullRequest?.url && (
+              <div className="mt-5 border-t border-line pt-4">
+                <h3>Pull request</h3>
+                <p><a href={pullRequest.url} rel="noreferrer" className="wrap-anywhere">{pullRequest.url}</a></p>
+                <p>Review and merge it on GitHub. Abhay never merges.</p>
               </div>
             )}
             {allowed.length > 0 && (

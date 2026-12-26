@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { AbhayError, type Finding, type ScanResult, SEVERITIES, type Severity } from "@abhay/core";
+import { AbhayError, type Finding, type ScanResult, SEVERITIES, type Severity, showHiddenCharacters } from "@abhay/core";
 import { fingerprint, isSafeRelativePath, matchHash, readProjectFile, sha256 } from "@abhay/core/node";
 import { z } from "zod";
 
@@ -84,7 +84,7 @@ export async function convertSemgrepOutput(
       endLine,
       fingerprint: fingerprint(location),
       matchHash: matchHash(location),
-      snippet: lines.slice(snippetStart - 1, endLine + CONTEXT_LINES).join("\n"),
+      snippet: showHiddenCharacters(lines.slice(snippetStart - 1, endLine + CONTEXT_LINES).join("\n")),
       snippetStart,
     });
   }

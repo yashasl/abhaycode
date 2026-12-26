@@ -97,6 +97,12 @@ describe("applying edits", () => {
     },
   );
 
+  it("refuses hidden characters that can disguise code", async () => {
+    for (const hidden of ["\u202e", "\u2066", "\u200b", "\u0000"]) {
+      await expect(apply([{ find: "run(input);", replace: `x(); /*${hidden}*/` }])).rejects.toThrow("hidden characters");
+    }
+  });
+
   it("refuses a suppression that is split over two edits", async () => {
     await expect(apply([{ find: "run(input);\n", replace: "run(input); // nosem" }, { find: "same();\nsame", replace: "grep\nsame" }])).rejects.toThrow("hides a problem");
   });

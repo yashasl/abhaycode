@@ -1,6 +1,6 @@
-import { AbhayError, type Edit, type Finding } from "@abhay/core";
+import { AbhayError, type Edit, type Finding, showHiddenCharacters } from "@abhay/core";
 import { readProjectFile } from "@abhay/core/node";
-import { type Answer, answerSchema } from "./answer.ts";
+import { type Answer, answerSchema, cleanExplanation } from "./answer.ts";
 import { createFixDiff, type FixDiff } from "./edits.ts";
 import { buildUserPrompt, PROMPT_VERSION, type PromptInput, SYSTEM_PROMPT } from "./prompt.ts";
 import type { AiProvider } from "./provider.ts";
@@ -87,7 +87,7 @@ export async function generateFix(options: GenerateOptions): Promise<GeneratedFi
       }
       if (response.stopped) throw new AbhayError("ai_answer_refused", "The answer was cut off or incomplete.");
       const answer = parseAnswer(response.text);
-      explanation = { summary: answer.summary, impact: answer.impact, uncertainty: answer.uncertainty };
+      explanation = cleanExplanation({ summary: answer.summary, impact: answer.impact, uncertainty: answer.uncertainty });
       if (answer.edits.length === 0) return result({ noFixReason: "The AI could not propose a fix that it considers correct." });
 
       const edits = answer.edits.map((edit) => {
@@ -97,7 +97,7 @@ export async function generateFix(options: GenerateOptions): Promise<GeneratedFi
         return { ...edit, find: redactor.restore(edit.find) };
       });
       const fix = await createFixDiff(root, edits, [finding.file]);
-      return result({ proposal: { ...fix, edits, reason: answer.changeReason || "The AI gave no reason." } });
+      return result({ proposal: { ...fix, edits, reason: showHiddenCharacters(answer.changeReason) || "The AI gave no reason." } });
     } catch (error) {
       if (!(error instanceof AbhayError) || error.code !== "ai_answer_refused") throw error;
       record.problem = error.message;

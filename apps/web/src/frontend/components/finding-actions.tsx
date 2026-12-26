@@ -100,3 +100,26 @@ export function DismissForm({ findingId }: { findingId: string }) {
     </details>
   );
 }
+
+export function OpenPullRequest({ fixId, repositoryUrl, again }: { fixId: string; repositoryUrl: string; again: boolean }) {
+  const { run, error, busy } = useAction();
+  const [confirmed, setConfirmed] = useState(false);
+  return (
+    <div>
+      <p className="wrap-anywhere">
+        Abhay creates a new branch in {repositoryUrl} and opens a pull request with this change. It does not merge it. You need write access to the repository.
+      </p>
+      <p className="mt-2 font-medium">
+        If the repository is public, everyone can see the pull request. The change can show others where the problem is while it is still in your live app. The title and text do not mention a security problem.
+      </p>
+      <label className="my-3 flex items-start gap-2 font-medium">
+        <input type="checkbox" className="mt-1 size-4 shrink-0" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+        I understand, and I want to open this pull request.
+      </label>
+      <Button look="primary" disabled={busy || !confirmed} onClick={() => void run(async () => { await callApi("POST", `/api/fixes/${fixId}/pull-request`, { confirmed }); return undefined; })}>
+        {busy ? "Sending..." : again ? "Try again" : "Open a pull request"}
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}

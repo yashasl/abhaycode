@@ -1,3 +1,4 @@
+import { showHiddenCharacters } from "@abhay/core";
 import { type DiffLine, toDiffRows } from "#frontend/lib/diff-rows.ts";
 
 const Cells = ({ line, sign }: { line: DiffLine | undefined; sign: "-" | "+" | " " }) => {
@@ -11,7 +12,7 @@ const Cells = ({ line, sign }: { line: DiffLine | undefined; sign: "-" | "+" | "
             <span className="select-none" aria-label={sign === "-" ? "Removed:" : sign === "+" ? "Added:" : undefined}>
               {sign}{" "}
             </span>
-            {line.text}
+            {showHiddenCharacters(line.text)}
           </>
         )}
       </td>

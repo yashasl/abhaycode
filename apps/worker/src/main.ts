@@ -24,7 +24,9 @@ async function main(): Promise<void> {
           apiKey: requireSetting("AI_API_KEY", "for explanations and proposed fixes"),
           model: requireSetting("AI_MODEL", "to choose the AI model"),
         }),
+      githubToken: () => requireSetting("GITHUB_TOKEN", "to open pull requests"),
       log,
+      onFatal: () => process.exit(1),
     },
     databaseUrl,
   );

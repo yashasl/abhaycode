@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AbhayError, type Edit } from "@abhay/core";
+import { AbhayError, countHiddenCharacters, type Edit } from "@abhay/core";
 import { isSafeRelativePath, resolveProjectFile, sha256 } from "@abhay/core/node";
 import { createTwoFilesPatch } from "diff";
 import { isSecretFile } from "./redact.ts";
@@ -81,6 +81,7 @@ export async function createFixDiff(root: string, edits: readonly Edit[], scope:
     if (after === before) refuse("The edit does not change anything.");
     if (after.trim() === "") refuse("The edit removes the whole file.");
     if (countSuppressions(after) > countSuppressions(before)) refuse("The edit hides a problem from a scanner or checker instead of fixing it.");
+    if (countHiddenCharacters(after) > countHiddenCharacters(before)) refuse("The edit adds hidden characters that make code hard to review.");
     files.push({ path: file, before, after });
   }
 
