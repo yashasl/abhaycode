@@ -1,0 +1,256 @@
+generator client {
+  provider               = "prisma-client"
+  output                 = "../src/generated"
+  runtime                = "nodejs"
+  moduleFormat           = "esm"
+  generatedFileExtension = "ts"
+  importFileExtension    = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum ProjectKind {
+  github
+  sample
+}
+
+enum JobStatus {
+  queued
+  running
+  completed
+  failed
+}
+
+enum Severity {
+  critical
+  high
+  medium
+  low
+}
+
+enum FindingStatus {
+  open
+  dismissed
+}
+
+enum FixStatus {
+  proposed
+  approved
+  verifying
+  verified
+  failed
+  inconclusive
+  rejected
+  replaced
+  pr_opened
+}
+
+enum DecisionAction {
+  approve
+  reject
+  request_changes
+}
+
+enum VerificationResult {
+  verified
+  failed
+  inconclusive
+}
+
+model Project {
+  id            String      @id @default(uuid()) @db.Uuid
+  kind          ProjectKind
+  name          String
+  /// Lowercase address, or "sample". Prevents adding the same project twice.
+  sourceKey     String      @unique
+  repositoryUrl String?
+  defaultBranch String?
+  /// When the user agreed to send code to the AI provider, and to which one.
+  aiConsentAt   DateTime?
+  aiConsentTo   String?
+  /// Set while the worker removes the project.
+  deletingAt    DateTime?
+  createdAt     DateTime    @default(now())
+  scans         Scan[]
+  auditEvents   AuditEvent[]
+}
+
+model Scan {
+  id             String    @id @default(uuid()) @db.Uuid
+  projectId      String    @db.Uuid
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status         JobStatus @default(queued)
+  commit         String?
+  scannerVersion String?
+  rulesVersion   String?
+  filesScanned   Int?
+  unparsedFiles  String[]
+  error          String?
+  createdAt      DateTime  @default(now())
+  startedAt      DateTime?
+  endedAt        DateTime?
+  findings       Finding[]
+
+  @@index([projectId, createdAt])
+}
+
+model Finding {
+  id            String        @id @default(uuid()) @db.Uuid
+  scanId        String        @db.Uuid
+  scan          Scan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  rule          String
+  title         String
+  severity      Severity
+  message       String
+  file          String
+  startLine     Int
+  endLine       Int
+  fingerprint   String
+  matchHash     String
+  snippet       String
+  snippetStart  Int
+  status        FindingStatus @default(open)
+  dismissReason String?
+  fixRequests   FixRequest[]
+  explanations  Explanation[]
+  fixes         Fix[]
+
+  @@unique([scanId, fingerprint])
+}
+
+/// One request to the AI for an explanation and a fix. Makes the job safe to repeat.
+model FixRequest {
+  id            String       @id @default(uuid()) @db.Uuid
+  findingId     String       @db.Uuid
+  finding       Finding      @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  status        JobStatus    @default(queued)
+  /// What the developer asked to change, and in which fix.
+  feedback      String?
+  previousFixId String?      @db.Uuid
+  /// Why there is no proposed fix, or why the request failed.
+  message       String?
+  model         String?
+  promptVersion String?
+  /// Token use and problems of each request to the provider.
+  attempts      Json         @default("[]")
+  createdAt     DateTime     @default(now())
+  endedAt       DateTime?
+  explanation   Explanation?
+  fix           Fix?
+
+  @@index([findingId, createdAt])
+}
+
+model Explanation {
+  id            String     @id @default(uuid()) @db.Uuid
+  findingId     String     @db.Uuid
+  finding       Finding    @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  fixRequestId  String     @unique @db.Uuid
+  fixRequest    FixRequest @relation(fields: [fixRequestId], references: [id], onDelete: Cascade)
+  summary       String
+  impact        String
+  uncertainty   String
+  model         String
+  promptVersion String
+  createdAt     DateTime   @default(now())
+
+  @@index([findingId])
+}
+
+model Fix {
+  id            String         @id @default(uuid()) @db.Uuid
+  findingId     String         @db.Uuid
+  finding       Finding        @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  fixRequestId  String         @unique @db.Uuid
+  fixRequest    FixRequest     @relation(fields: [fixRequestId], references: [id], onDelete: Cascade)
+  revision      Int
+  baseCommit    String
+  edits         Json
+  diff          String
+  diffHash      String
+  reason        String
+  status        FixStatus      @default(proposed)
+  createdAt     DateTime       @default(now())
+  decisions     Decision[]
+  verifications Verification[]
+  pullRequest   PullRequest?
+
+  @@unique([findingId, revision])
+}
+
+model Decision {
+  id        String         @id @default(uuid()) @db.Uuid
+  fixId     String         @db.Uuid
+  fix       Fix            @relation(fields: [fixId], references: [id], onDelete: Cascade)
+  action    DecisionAction
+  comment   String?
+  /// The exact diff and commit the person decided on.
+  diffHash  String
+  baseCommit String
+  person    String
+  createdAt DateTime       @default(now())
+
+  @@index([fixId])
+}
+
+model Verification {
+  id        String              @id @default(uuid()) @db.Uuid
+  fixId     String              @db.Uuid
+  fix       Fix                 @relation(fields: [fixId], references: [id], onDelete: Cascade)
+  status    JobStatus           @default(queued)
+  result    VerificationResult?
+  reason    String?
+  noTests   Boolean             @default(false)
+  notRun    Json                @default("[]")
+  createdAt DateTime            @default(now())
+  startedAt DateTime?
+  endedAt   DateTime?
+  checks    CheckResult[]
+
+  @@index([fixId, createdAt])
+}
+
+model CheckResult {
+  id             String       @id @default(uuid()) @db.Uuid
+  verificationId String       @db.Uuid
+  verification   Verification @relation(fields: [verificationId], references: [id], onDelete: Cascade)
+  name           String
+  /// "original" or "fixed"
+  code           String
+  /// "passed", "failed" or "stopped"
+  result         String
+  durationMs     Int
+  log            String
+  createdAt      DateTime     @default(now())
+
+  @@index([verificationId])
+}
+
+model PullRequest {
+  id        String    @id @default(uuid()) @db.Uuid
+  fixId     String    @unique @db.Uuid
+  fix       Fix       @relation(fields: [fixId], references: [id], onDelete: Cascade)
+  status    JobStatus @default(queued)
+  branch    String
+  url       String?
+  error     String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model AuditEvent {
+  id          String   @id @default(uuid()) @db.Uuid
+  projectId   String   @db.Uuid
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  action      String
+  person      String
+  /// Short text without source code or secrets.
+  detail      String?
+  relatedType String?
+  relatedId   String?  @db.Uuid
+  createdAt   DateTime @default(now())
+
+  @@index([projectId, createdAt])
+}

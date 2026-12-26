@@ -46,7 +46,7 @@ export async function cloneFromRemote(remote: string, options: CloneOptions & { 
   if (commit !== undefined && !/^[0-9a-f]{40}$/.test(commit)) throw new AbhayError("invalid_input", "The commit is not valid.");
 
   // Start from a small environment, so the user's own Git settings and credentials are not used.
-  const env: NodeJS.ProcessEnv = {
+  const env: Record<string, string | undefined> = {
     PATH: process.env.PATH,
     HOME: destination,
     LANG: "C",

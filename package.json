@@ -13,18 +13,28 @@
   ],
   "scripts": {
     "check": "npm run typecheck && npm run lint && npm test",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p apps/web/tsconfig.json",
     "lint": "eslint .",
     "test": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
     "test:docker": "vitest run --project docker",
-    "abhay": "node apps/cli/src/main.ts"
+    "abhay": "node apps/cli/src/main.ts",
+    "postinstall": "npm run generate --workspace @abhay/db",
+    "database": "docker compose up --detach --wait && npm run migrate --workspace @abhay/db",
+    "worker": "node apps/worker/src/main.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "eslint": "10.17.0",
+    "pg": "8.23.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "effect": "3.22.6",
+    "mysql2": "3.27.0"
   }
 }

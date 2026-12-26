@@ -1,0 +1,79 @@
+import { AbhayError } from "@abhay/core";
+import { connectQueue, isMissing, type JobName } from "@abhay/db";
+import { removeOwnerResources } from "@abhay/sandbox";
+import { ActiveJobs, type WorkerContext } from "./context.ts";
+import { deleteProject } from "./jobs/delete-project.ts";
+import { runFix } from "./jobs/fix.ts";
+import { runScan } from "./jobs/scan.ts";
+import { runVerification } from "./jobs/verification.ts";
+
+export type { WorkerContext } from "./context.ts";
+
+/** Starts all job handlers. Run only one worker for each database. */
+export async function startWorker(context: WorkerContext, databaseUrl: string): Promise<{ stop: () => Promise<void> }> {
+  const { db, log } = context;
+  const active = new ActiveJobs();
+  const running = new Set<string>();
+  const queue = await connectQueue(databaseUrl, { worker: true, onError: (error) => log(`Queue error: ${error.name}`) });
+
+  const handlers: Partial<Record<JobName, (id: string) => Promise<void>>> = {
+    scan: (id) => runScan(context, active, id),
+    fix: (id) => runFix(context, active, id),
+    verification: (id) => runVerification(context, active, id),
+    "delete-project": (id) => deleteProject(context, active, id),
+  };
+
+  await removeOwnerResources(context.owner);
+  for (const [name, handler] of Object.entries(handlers) as [JobName, (id: string) => Promise<void>][]) {
+    await queue.work(name, async (id) => {
+      if (running.has(id)) return;
+      running.add(id);
+      try {
+        log(`${name} ${id}: started`);
+        await handler(id);
+        log(`${name} ${id}: finished`);
+      } catch (error) {
+        // Only the kind of error is logged. Messages could contain source code.
+        const kind = error instanceof AbhayError ? error.code : error instanceof Error ? error.name : "unknown";
+        log(`${name} ${id}: failed (${kind})`);
+        // The handlers save their own failures. Repeat a job only when that was not possible.
+        const repeat = name === "delete-project" || (!isMissing(error) && !(await isSettled(name, id)));
+        // The queue stores this error, so the original one is left out on purpose.
+        // eslint-disable-next-line preserve-caught-error
+        if (repeat) throw new Error(kind);
+      } finally {
+        running.delete(id);
+      }
+    });
+  }
+
+  async function isSettled(name: JobName, id: string): Promise<boolean> {
+    const select = { status: true } as const;
+    const record =
+      name === "scan" ? await db.scan.findUnique({ where: { id }, select })
+      : name === "fix" ? await db.fixRequest.findUnique({ where: { id }, select })
+      : name === "verification" ? await db.verification.findUnique({ where: { id }, select })
+      : null;
+    return !record || record.status === "completed" || record.status === "failed";
+  }
+
+  // Continue what an earlier worker left unfinished. Handlers skip work that is already done.
+  const unfinished = { where: { status: { in: ["queued" as const, "running" as const] } }, select: { id: true } };
+  const [scans, fixes, verifications, deletions] = await Promise.all([
+    db.scan.findMany(unfinished),
+    db.fixRequest.findMany(unfinished),
+    db.verification.findMany(unfinished),
+    db.project.findMany({ where: { deletingAt: { not: null } }, select: { id: true } }),
+  ]);
+  for (const { id } of scans) await queue.send("scan", id);
+  for (const { id } of fixes) await queue.send("fix", id);
+  for (const { id } of verifications) await queue.send("verification", id);
+  for (const { id } of deletions) await queue.send("delete-project", id);
+
+  return {
+    async stop() {
+      await active.stopAll();
+      await queue.close();
+    },
+  };
+}

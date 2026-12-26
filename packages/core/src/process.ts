@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 
 export interface RunOptions {
   cwd?: string;
-  env?: NodeJS.ProcessEnv;
+  env?: Record<string, string | undefined>;
   input?: NodeJS.ReadableStream;
   timeoutMs?: number;
   signal?: AbortSignal;
@@ -27,7 +27,7 @@ export function run(command: string, args: readonly string[], options: RunOption
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, {
       cwd: options.cwd,
-      env: options.env ?? process.env,
+      env: (options.env ?? process.env) as NodeJS.ProcessEnv,
       stdio: [options.input ? "pipe" : "ignore", "pipe", "pipe"],
       shell: false,
     });
