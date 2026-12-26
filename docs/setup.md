@@ -17,7 +17,9 @@ Copy `.env.example` to `.env`. Git ignores this file. Never share it. Restart Ab
 
 For `GITHUB_TOKEN`, create a fine-grained token on GitHub. Select only the repositories you want to use, and allow Contents (read and write) and Pull requests (read and write).
 
-The limits for time, memory and size are in `packages/core/src/limits.ts`, with the name of the setting that changes each one.
+The limits for time, memory and size are in `packages/core/src/limits.ts`. To change one, put `ABHAY_` before its name, for example `ABHAY_MEMORY_MB=4096`.
+
+`PORT` changes the port of the web app. `npm run images` downloads the container images before the first scan.
 
 ## First steps
 

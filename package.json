@@ -24,7 +24,8 @@
     "worker": "node apps/worker/src/main.ts",
     "build": "npm run build --workspace @abhay/web",
     "start": "npm run build && node scripts/start.ts",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "images": "node scripts/download-images.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
