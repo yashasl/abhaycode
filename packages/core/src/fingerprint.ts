@@ -12,7 +12,7 @@ export function normalizeCode(lines: readonly string[]): string {
     .join("\n");
 }
 
-const hashParts = (...parts: string[]): string => sha256(JSON.stringify(parts)).slice(0, 32);
+export const hashParts = (...parts: string[]): string => sha256(JSON.stringify(parts)).slice(0, 32);
 
 export interface FingerprintInput {
   rule: string;

@@ -24,7 +24,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = database.url;
   db = createDatabase(database.url);
   dataFolder = await mkdtemp(path.join(tmpdir(), "abhay-data-"));
-  worker = await startWorker({ db, limits: loadLimits(), dataFolder, owner, aiProvider: () => provider, githubToken: () => "test-token", log: (line) => logs.push(line) }, database.url);
+  worker = await startWorker({ db, limits: loadLimits(), checkPackages: false, dataFolder, owner, aiProvider: () => provider, githubToken: () => "test-token", log: (line) => logs.push(line) }, database.url);
 });
 afterAll(async () => {
   await worker.stop();
@@ -44,7 +44,7 @@ async function waitFor(check: () => Promise<ApiResult>, ready: (body: ApiResult[
 const settled = (status: string) => status === "completed" || status === "failed";
 
 it("refuses a second worker for the same database", async () => {
-  await expect(startWorker({ db, limits: loadLimits(), dataFolder, owner: "test-second", aiProvider: () => provider, githubToken: () => "", log: () => undefined }, database.url)).rejects.toThrow("Another worker");
+  await expect(startWorker({ db, limits: loadLimits(), checkPackages: false, dataFolder, owner: "test-second", aiProvider: () => provider, githubToken: () => "", log: () => undefined }, database.url)).rejects.toThrow("Another worker");
 });
 
 describe("from import to a verified fix, through the API", () => {
@@ -158,6 +158,18 @@ describe("from import to a verified fix, through the API", () => {
     expect(result.fixes).toEqual([]);
     expect(result.explanations).toHaveLength(1);
     expect(result.fixRequests[0].message).toContain("could not propose");
+  });
+
+  it("never sends findings about secrets or packages to the AI", async () => {
+    const sent = provider.requests.length;
+    for (const kind of ["secret", "package"] as const) {
+      const { id } = await db.finding.create({
+        data: { scanId, kind, rule: "r", title: "T", severity: "low", message: "m", file: "a.js", startLine: 1, endLine: 1, fingerprint: kind, matchHash: kind, snippet: "", snippetStart: 1 },
+      });
+      expect(await api("POST", `/api/findings/${id}/fixes`, { consent: true })).toMatchObject({ status: 409, body: { error: { code: "conflict" } } });
+      expect((await api("GET", `/api/scans/${scanId}/findings?kind=${kind}`)).body.findings).toHaveLength(1);
+    }
+    expect(provider.requests).toHaveLength(sent);
   });
 
   it("records every step", async () => {

@@ -50,6 +50,8 @@ export async function requestFix(db: Database, queue: JobQueue, findingId: strin
     request = await db.$transaction(async (tx) => {
       const { finding, project } = await findingWithProject(tx, findingId);
       if (finding.status !== "open") throw new AbhayError("conflict", "The finding was dismissed.");
+      // Checked before the agreement, so nothing about packages or secrets is ever sent.
+      if (finding.kind !== "code") throw new AbhayError("conflict", "The AI proposes fixes only for problems in the code. Follow the advice in the finding.");
       if (!project.aiConsentAt || project.aiConsentTo !== AI_PROVIDER_NAME) {
         if (!options.consent) throw new AbhayError("ai_consent_required", `First agree to send code from this project to ${AI_PROVIDER_NAME}.`);
         await tx.project.update({ where: { id: project.id }, data: { aiConsentAt: new Date(), aiConsentTo: AI_PROVIDER_NAME } });

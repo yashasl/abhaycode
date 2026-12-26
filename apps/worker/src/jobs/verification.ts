@@ -32,7 +32,7 @@ export async function runVerification(context: WorkerContext, active: ActiveJobs
         finding: fix.finding,
         edits: z.array(editSchema).parse(fix.edits),
         approvedDiffHash: fix.diffHash,
-        scan: (options) => scanProject({ root, limits, owner, project: project.id, ...options }),
+        scan: (options) => scanProject({ root, packages: false, limits, owner, project: project.id, ...options }),
         limits,
         owner,
         project: project.id,

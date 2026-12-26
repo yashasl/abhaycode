@@ -36,8 +36,8 @@ export async function evaluate(options: { list: boolean; sendCode: boolean; limi
           root = path.join(temporary, entry.name);
           await cloneRepository(parseRepositoryUrl(entry.url), { destination: root, maxBytes: limits.repositoryBytes, signal, ...(entry.commit ? { commit: entry.commit } : {}) });
         }
-        const { findings } = await scanProject({ root, limits, owner: "cli", signal });
-        return findings.filter((f) => !entry.skip.some((prefix) => f.file.startsWith(prefix))).map((finding) => ({ project: entry.name, root, finding }));
+        const { findings } = await scanProject({ root, packages: false, limits, owner: "cli", signal });
+        return findings.filter((f) => f.kind === "code" && !entry.skip.some((prefix) => f.file.startsWith(prefix))).map((finding) => ({ project: entry.name, root, finding }));
       })
     ).flat();
     items.forEach(({ project, finding }, index) => console.log(plain(`${index + 1}. ${project}  ${finding.file}:${finding.startLine}  ${finding.rule}`)));

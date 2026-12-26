@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./docker": "./src/docker.ts"
+    "./docker": "./src/docker.ts",
+    "./proxy": "./src/proxy.ts"
   },
   "dependencies": {
     "@abhay/ai": "1.0.0",

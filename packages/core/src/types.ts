@@ -3,8 +3,13 @@ import { z } from "zod";
 export const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
+/** What a finding is about: the project's own code, a secret in a file, or a package it uses. Lists show them in this order. */
+export const FINDING_KINDS = ["code", "secret", "package"] as const;
+export type FindingKind = (typeof FINDING_KINDS)[number];
+
 /** One scanner finding in the platform's own format. */
 export interface Finding {
+  kind: FindingKind;
   rule: string;
   title: string;
   severity: Severity;
@@ -28,6 +33,8 @@ export interface ScanResult {
   /** Files the scanner could not fully read. */
   unparsedFiles: string[];
   filesScanned: number;
+  /** Checks that could not run, in words for the user. */
+  warnings: string[];
 }
 
 export const editSchema = z.strictObject({

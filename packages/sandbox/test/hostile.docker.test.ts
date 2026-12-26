@@ -7,14 +7,14 @@ import { FIXTURES } from "./helpers.ts";
 
 const owner = "test-hostile";
 const edits = [{ file: "src/app.js", find: "eval(req.query.code)", replace: "String(req.query.code)" }];
-const finding: Finding = {
+const finding: Finding = { kind: "code",
   rule: "code-injection", title: "Code injection", severity: "critical", message: "", file: "src/app.js",
   startLine: 2, endLine: 2, fingerprint: "f", matchHash: "f", snippet: "", snippetStart: 1,
 };
 
 /** The scanner never runs project code, so a prepared result is enough here. verify.docker.test.ts uses the real scanner. */
 const scan = async ({ overlay }: { overlay?: string }): Promise<ScanResult> => ({
-  scannerVersion: "prepared", rulesVersion: "prepared", findings: overlay ? [] : [finding], unparsedFiles: [], filesScanned: 1,
+  scannerVersion: "prepared", rulesVersion: "prepared", findings: overlay ? [] : [finding], unparsedFiles: [], filesScanned: 1, warnings: [],
 });
 
 async function attack(name: string, limits: Partial<Limits> = {}): Promise<VerificationReport> {

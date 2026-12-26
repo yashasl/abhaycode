@@ -6,7 +6,9 @@ The developer's own comparison with sections 8 to 10 of the master prompt. No ou
 |---|---|
 | AI answers | Checked strictly, with at most three attempts. The AI has no tools and cannot approve. Edits stay in the file with the finding. Hidden characters are refused. |
 | Secrets sent to the AI | Removed by pattern. **Gap:** unusual secrets can be missed. |
-| Scanning | Project code is not run. The scanner has no network. |
+| Scanning | Project code is not run. The code and secret scanners have no network. The package scanner can reach only osv.dev, and sends the names and versions of packages. **Gap:** this can reveal the names of private packages. |
+| Hiding findings | Settings and comments in a project cannot turn off findings of the three scanners. Tests cover this. |
+| Found secrets | Hidden in findings, and never part of error messages. **Gap:** the downloaded copy of a project still contains them until the project is deleted. |
 | Verification | Project code runs only in limited containers. Tests with hostile projects cover network, memory, processes, disk, time, logs and tampering. **Gap:** containers share the kernel of the computer. |
 | Web app | Available on 127.0.0.1 only, with Host and Origin checks and a strict content security policy. **Gap:** there is no sign-in, so other users of the same computer can use it. |
 | Keys | The web app does not get the AI and GitHub keys when it is started with `npm start`. |

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { scoreSheet } from "../src/eval.ts";
 import { formatFinding, plain } from "../src/print.ts";
 
-const finding: Finding = {
+const finding: Finding = { kind: "code",
   rule: "r", title: "Title", severity: "high", message: "Message", file: "=cmd().js", startLine: 2, endLine: 2,
   fingerprint: "f".repeat(32), matchHash: "m", snippet: "one\n\u001b[2Jtwo\nthree", snippetStart: 1,
 };

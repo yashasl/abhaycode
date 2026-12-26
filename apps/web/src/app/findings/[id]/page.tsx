@@ -2,12 +2,13 @@ import { AI_PROVIDER_NAME, canChangeFixStatus, DECISION_TARGET, type DecisionAct
 import Link from "next/link";
 import { loadRecord } from "#backend/page-data.ts";
 import { getFinding } from "#backend/queries.ts";
+import { Advice } from "#frontend/components/advice.tsx";
 import { CodeView } from "#frontend/components/code-view.tsx";
 import { DiffView } from "#frontend/components/diff-view.tsx";
 import { DecisionForm, DismissForm, OpenPullRequest, RequestFix, VerifyButton } from "#frontend/components/finding-actions.tsx";
 import { JobProgress } from "#frontend/components/job-progress.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
-import { FIX_STATUS, formatTime, SEVERITY_LABELS, VERIFICATION_RESULT } from "#frontend/lib/format.ts";
+import { FIX_STATUS, formatTime, KIND_LABELS, SEVERITY_LABELS, VERIFICATION_RESULT } from "#frontend/lib/format.ts";
 
 export const metadata = { title: "Finding" };
 
@@ -32,6 +33,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
       <PageHeader title={finding.title} trail={[{ href: "/", label: "Projects" }, { href: `/projects/${scan.projectId}`, label: scan.project.name }, { href: `/scans/${scan.id}`, label: "Findings" }]}>
         <span className="flex flex-wrap items-center gap-2">
           <Badge tone={finding.severity}>{SEVERITY_LABELS[finding.severity]} severity</Badge>
+          <Badge tone="neutral">{KIND_LABELS[finding.kind]}</Badge>
           <Badge tone="neutral">{open ? "Open" : "Dismissed"}</Badge>
         </span>
       </PageHeader>
@@ -41,7 +43,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <section className="panel min-w-0" aria-labelledby="evidence">
             <h2 id="evidence">What the scanner found</h2>
-            <p className="mt-1 mb-3">{finding.message}</p>
+            <p className="mt-1 mb-3 whitespace-pre-wrap wrap-anywhere">{finding.message}</p>
             <CodeView code={finding.snippet} firstLine={finding.snippetStart} markFrom={finding.startLine} markTo={finding.endLine} label={`Code in ${finding.file}`} />
             <div className="mt-4 text-sm">
               <Facts
@@ -55,7 +57,8 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
             </div>
           </section>
 
-          <section className="panel min-w-0" aria-labelledby="explanation">
+          {finding.kind !== "code" && <Advice kind={finding.kind} />}
+          {finding.kind === "code" && <section className="panel min-w-0" aria-labelledby="explanation">
             <h2 id="explanation">Explanation</h2>
             {explanation ? (
               <div className="mt-2 grid gap-3">
@@ -73,7 +76,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
               {request?.status === "completed" && request.message && <Notice tone="medium" title="No proposed fix">{request.message}</Notice>}
               {canAsk && <RequestFix findingId={finding.id} needsConsent={!scan.project.aiConsentAt} provider={AI_PROVIDER_NAME} again={Boolean(request)} />}
             </div>
-          </section>
+          </section>}
         </div>
 
         {fix && (

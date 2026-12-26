@@ -11,13 +11,13 @@ export async function verifyFixture(name: string, rule: string, edits: Edit[], o
   const root = options.root ?? path.join(FIXTURES, name);
   const limits = { ...loadLimits(), ...options.limits };
   const { owner } = options;
-  const { findings } = await scanProject({ root, limits, owner });
+  const { findings } = await scanProject({ root, packages: false, limits, owner });
   const finding = findings.find((f) => f.rule === rule);
   if (!finding) throw new Error(`No ${rule} finding`);
   const { diffHash } = await createFixDiff(root, edits, [finding.file]);
   return verifyFix({
     root, finding, edits, approvedDiffHash: diffHash, limits, owner,
-    scan: ({ overlay, signal }) => scanProject({ root, limits, owner, signal, ...(overlay ? { overlay } : {}) }),
+    scan: ({ overlay, signal }) => scanProject({ root, packages: false, limits, owner, signal, ...(overlay ? { overlay } : {}) }),
   });
 }
 

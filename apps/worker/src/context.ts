@@ -9,6 +9,8 @@ export interface WorkerContext {
   dataFolder: string;
   /** Label for containers and volumes, so leftovers can be found after a crash. */
   owner: string;
+  /** Look for packages with known problems at osv.dev. Tests turn this off, because the answers change over time. */
+  checkPackages: boolean;
   /** Creates the AI provider. Throws a clear error when a setting is missing. */
   aiProvider: () => AiProvider;
   /** Returns the token, or throws a clear error when the setting is missing. */

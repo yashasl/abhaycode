@@ -38,8 +38,13 @@ The limits for time, memory and size are in `packages/core/src/limits.ts`. To ch
 | The database could not be reached | Run `npm run database` |
 | A job stays at "waiting to start" | Check that the worker is running and read its messages |
 | Another worker is already running | Stop the other one. Only one worker can use a database |
+| Packages were not checked | Add a lockfile to the project, or check that this computer can reach `api.osv.dev` |
 | Docker errors | Check that `docker ps` works without `sudo` |
 | A setting is missing | Add it to `.env` and start Abhay again |
+
+## After an update
+
+Run `npm install`, `npm run database` and `npm start` again. The second command also updates the tables.
 
 ## Remove everything
 

@@ -16,7 +16,8 @@ explains them and proposes fixes. It never changes your project.
 
 Usage:
   abhay scan <url-or-path> [--json]
-      List security findings.
+      List problems in the code, secrets and packages with known problems.
+      Sends the names and versions of the packages to osv.dev.
   abhay review <url-or-path> [--finding <id>] [--save <file>] [--send-code]
       Explain each finding and propose a fix. Asks before code is sent to the AI.
   abhay verify <url-or-path> --fixes <file> [--finding <id>] [--approve <diff hash>]
@@ -35,7 +36,7 @@ interface Context {
 async function scan(target: string, json: boolean, { limits, signal }: Context): Promise<void> {
   await withProject(target, limits, signal, async (project) => {
     console.error("Scanning in an isolated container...");
-    const result = await scanProject({ root: project.root, limits, owner: "cli", signal });
+    const result = await scanProject({ root: project.root, packages: true, limits, owner: "cli", signal });
     if (json) {
       console.log(JSON.stringify({ commit: project.commit, ...result }, null, 2));
       return;
@@ -49,10 +50,11 @@ async function review(target: string, options: { finding?: string; save?: string
   const provider = createProvider();
   await withProject(target, limits, signal, async (project) => {
     console.error("Scanning in an isolated container...");
-    const result = await scanProject({ root: project.root, limits, owner: "cli", signal });
+    const result = await scanProject({ root: project.root, packages: false, limits, owner: "cli", signal });
     console.log(`\n${formatScanSummary(result, project)}\n`);
     const { finding: id } = options;
-    const findings = id ? result.findings.filter((finding) => finding.fingerprint.startsWith(id)) : result.findings;
+    // Secrets are never sent to the AI. The advice in the finding is enough for them.
+    const findings = result.findings.filter((finding) => finding.kind === "code" && finding.fingerprint.startsWith(id ?? ""));
     if (findings.length === 0) {
       console.log("There is nothing to review.");
       return;

@@ -20,8 +20,8 @@ export const getScan = (db: Database, id: string) => db.scan.findUnique({ where:
 /** PostgreSQL sorts severities in the order of the enum, most severe first. */
 export const listFindings = (db: Database, scanId: string, filter: FindingFilter) =>
   db.finding.findMany({
-    where: { scanId, ...(filter.severity ? { severity: filter.severity } : {}), ...(filter.status ? { status: filter.status } : {}) },
-    orderBy: [{ severity: "asc" }, { file: "asc" }, { startLine: "asc" }],
+    where: { scanId, ...(filter.kind ? { kind: filter.kind } : {}), ...(filter.severity ? { severity: filter.severity } : {}), ...(filter.status ? { status: filter.status } : {}) },
+    orderBy: [{ severity: "asc" }, { kind: "asc" }, { file: "asc" }, { startLine: "asc" }],
     include: {
       explanations: { orderBy: { createdAt: "desc" }, take: 1 },
       fixes: { orderBy: { revision: "desc" }, take: 1 },

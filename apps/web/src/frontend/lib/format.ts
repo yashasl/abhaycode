@@ -1,4 +1,4 @@
-import type { FixStatus, JobStatus, Severity, VerificationResult } from "@abhay/core";
+import type { FindingKind, FixStatus, JobStatus, Severity, VerificationResult } from "@abhay/core";
 
 export const formatTime = (time: Date): string => time.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" });
 
@@ -12,6 +12,8 @@ export const count = (number: number, one: string, many = `${one}s`): string => 
 export type Tone = "critical" | "high" | "medium" | "low" | "good" | "neutral";
 
 export const SEVERITY_LABELS: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
+
+export const KIND_LABELS: Record<FindingKind, string> = { code: "Code", package: "Package", secret: "Secret" };
 
 export const FIX_STATUS: Record<FixStatus, { label: string; tone: Tone; meaning: string }> = {
   proposed: { label: "Waiting for your decision", tone: "medium", meaning: "Read the change and decide what to do." },

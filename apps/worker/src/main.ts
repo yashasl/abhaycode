@@ -19,6 +19,7 @@ async function main(): Promise<void> {
       limits: loadLimits(process.env),
       dataFolder: path.resolve(REPOSITORY_ROOT, readSetting("ABHAY_DATA_FOLDER") ?? ".data"),
       owner: "worker",
+      checkPackages: true,
       aiProvider: () =>
         new AnthropicProvider({
           apiKey: requireSetting("AI_API_KEY", "for explanations and proposed fixes"),

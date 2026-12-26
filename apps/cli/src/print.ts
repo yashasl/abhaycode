@@ -21,7 +21,7 @@ export function formatFinding(finding: Finding, number: number): string {
     [
       `${number}. [${finding.severity.toUpperCase()}] ${finding.title}`,
       `   ${finding.file}:${finding.startLine}  rule: ${finding.rule}  id: ${finding.fingerprint.slice(0, 12)}`,
-      `   ${finding.message}`,
+      indent(finding.message, "   "),
       "",
       indent(lines.join("\n"), "   "),
       "",
@@ -33,11 +33,12 @@ export function formatScanSummary(scan: ScanResult, project: { label: string; co
   const lines = [
     `Project: ${project.label}`,
     `Commit:  ${project.commit}`,
-    `Scanner: ${scan.scannerVersion} with ${scan.rulesVersion}, JavaScript and TypeScript only`,
+    `Scanner: ${scan.scannerVersion} with ${scan.rulesVersion}`,
     `Files read by the scanner: ${scan.filesScanned}`,
     `Findings: ${scan.findings.length}`,
   ];
   if (scan.unparsedFiles.length > 0) lines.push(`Files the scanner could not fully read: ${scan.unparsedFiles.join(", ")}`);
+  for (const warning of scan.warnings) lines.push(`Warning: ${warning}`);
   lines.push("", "This list covers only the rules that ran. Problems outside them are not reported.");
   return plain(lines.join("\n"));
 }

@@ -44,7 +44,7 @@ beforeAll(async () => {
 
   worker = await startWorker(
     {
-      db, limits: loadLimits(), dataFolder, owner: "test-pull-request", fetch: github.fetch, log: () => undefined,
+      db, limits: loadLimits(), checkPackages: false, dataFolder, owner: "test-pull-request", fetch: github.fetch, log: () => undefined,
       aiProvider: () => { throw new Error("not used"); },
       githubToken: () => { if (!token) throw new AbhayError("not_configured", "The setting GITHUB_TOKEN is missing."); return token; },
     },

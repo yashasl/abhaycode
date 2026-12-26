@@ -7,6 +7,10 @@ import { run, type RunResult } from "@abhay/core/node";
 export const NODE_IMAGE = "node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214";
 export const SEMGREP_VERSION = "1.190.0";
 export const SEMGREP_IMAGE = `semgrep/semgrep:${SEMGREP_VERSION}-nonroot@sha256:450e7629f8bf35e13a25f1a0824c8cfebdebd08e7325823d8ac2cc8be189de45`;
+export const GITLEAKS_VERSION = "8.30.1";
+export const GITLEAKS_IMAGE = `ghcr.io/gitleaks/gitleaks:v${GITLEAKS_VERSION}@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f`;
+export const OSV_VERSION = "2.8.1";
+export const OSV_IMAGE = `ghcr.io/google/osv-scanner:v${OSV_VERSION}@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612`;
 
 const LABEL = "abhay.owner";
 const PROJECT_LABEL = "abhay.project";

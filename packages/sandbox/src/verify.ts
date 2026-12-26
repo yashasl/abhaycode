@@ -7,7 +7,7 @@ import { AbhayError, type Edit, type Limits, publicErrorMessage, type ScanResult
 import { compareScans } from "./compare.ts";
 import { DockerSession, ensureImage, NODE_IMAGE, type StepResult, type StopReason } from "./docker.ts";
 import { CHECK_LABELS, type CheckName, planVerification, type SkippedCheck } from "./plan.ts";
-import { REGISTRY_HOST, startRegistryProxy } from "./proxy.ts";
+import { REGISTRY_HOST, startProxy } from "./proxy.ts";
 
 export interface CheckOutcome {
   name: CheckName;
@@ -122,7 +122,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
       await session.copyIn(original, root, "project");
       await session.watchDisk([original, fixed]);
 
-      const proxy = await startRegistryProxy(session);
+      const proxy = await startProxy(session, REGISTRY_HOST);
       const cache = "/home/node/.npm";
       const install = await runCheck(
         "install",

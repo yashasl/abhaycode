@@ -30,6 +30,12 @@ enum Severity {
   low
 }
 
+enum FindingKind {
+  code
+  secret
+  package
+}
+
 enum FindingStatus {
   open
   dismissed
@@ -87,6 +93,8 @@ model Scan {
   rulesVersion   String?
   filesScanned   Int?
   unparsedFiles  String[]
+  /// Checks that could not run.
+  warnings       String[]  @default([])
   error          String?
   createdAt      DateTime  @default(now())
   startedAt      DateTime?
@@ -100,6 +108,7 @@ model Finding {
   id            String        @id @default(uuid()) @db.Uuid
   scanId        String        @db.Uuid
   scan          Scan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  kind          FindingKind   @default(code)
   rule          String
   title         String
   severity      Severity

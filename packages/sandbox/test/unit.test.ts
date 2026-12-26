@@ -5,10 +5,10 @@ import type { Finding, ScanResult } from "@abhay/core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { cleanLog, compareScans, planVerification } from "../src/index.ts";
 
-const finding = (matchHash: string, startLine = 1): Finding => ({
+const finding = (matchHash: string, startLine = 1): Finding => ({ kind: "code",
   rule: "r", title: "T", severity: "high", message: "", file: "a.js", startLine, endLine: startLine, fingerprint: matchHash, matchHash, snippet: "", snippetStart: 1,
 });
-const scan = (hashes: string[], unparsedFiles: string[] = []): ScanResult => ({ scannerVersion: "s", rulesVersion: "r", findings: hashes.map((hash, i) => finding(hash, i + 1)), unparsedFiles, filesScanned: 1 });
+const scan = (hashes: string[], unparsedFiles: string[] = []): ScanResult => ({ scannerVersion: "s", rulesVersion: "r", findings: hashes.map((hash, i) => finding(hash, i + 1)), unparsedFiles, filesScanned: 1, warnings: [] });
 const target = { rule: "r", file: "a.js", matchHash: "x" };
 
 describe("comparing scans", () => {

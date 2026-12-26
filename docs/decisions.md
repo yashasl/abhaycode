@@ -27,6 +27,16 @@ Each entry gives the decision and its reason.
 - **Pull requests use only the GitHub API.** Repeating a job reuses its branch. A branch with other content is never changed.
 - **Frontend and backend are separate folders in the web app.** Pages and API files stay thin.
 
+## Package and secret scanning
+
+- **Added to version 1.0 at the request of the project owner.** The master prompt planned both for later. The version number stays 1.0.0.
+- **OSV-Scanner for packages, Gitleaks for secrets.** Both are open source, need no account and run from images pinned by digest.
+- **Online lookup at osv.dev.** The data is always current and nothing large is downloaded. The scanner reaches only that address, through the same kind of proxy as package installs. When it fails, the scan still finishes and shows a warning.
+- **Verification does not check packages,** because a fix cannot change a lockfile. It does search for secrets, so a fix that adds one fails.
+- **One finding for each package version in a lockfile,** not for each known problem. A new problem changes the fingerprint, so a dismissed package appears again.
+- **No AI fixes for packages and secrets.** A secret must be replaced at its service, and a package update needs an install.
+- **Gitleaks scans the folder above the project.** It reads settings from the scanned folder, so a project could otherwise hide its own secrets.
+
 ## Working method
 
 - **All seven phases were built in one go.** The master prompt asks for a stop after each phase. The project owner later asked for the whole base version at once, with commits pushed to GitHub. The hand scoring of at least 30 AI fixes (phase 3) is still to be done by the owner.

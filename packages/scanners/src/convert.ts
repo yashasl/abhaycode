@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { AbhayError, type Finding, type ScanResult, SEVERITIES, type Severity, showHiddenCharacters } from "@abhay/core";
+import { AbhayError, type Finding, FINDING_KINDS, type ScanResult, SEVERITIES, type Severity, showHiddenCharacters } from "@abhay/core";
 import { fingerprint, isSafeRelativePath, matchHash, readProjectFile, sha256 } from "@abhay/core/node";
 import { z } from "zod";
 
@@ -26,7 +26,34 @@ const outputSchema = z.object({
 });
 
 const FALLBACK_SEVERITY: Record<string, Severity> = { CRITICAL: "critical", ERROR: "high", HIGH: "high", WARNING: "medium", MEDIUM: "medium", INFO: "low", LOW: "low" };
-const CONTEXT_LINES = 5;
+export const CONTEXT_LINES = 5;
+
+/** Reads the JSON of a scanner. Errors never contain the output, because it can include secrets. */
+export function parseOutput<T>(text: string, schema: z.ZodType<T>, scanner: string): T {
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new AbhayError("scanner_failed", `The ${scanner} returned output that could not be read.`);
+  }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw new AbhayError("scanner_failed", `The ${scanner} returned output in an unexpected format.`);
+  return parsed.data;
+}
+
+/** Sorts findings, most severe first and the project's own code before its packages, and makes every fingerprint unique. */
+export function orderFindings(findings: Finding[]): Finding[] {
+  const sorted = findings.toSorted(
+    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || FINDING_KINDS.indexOf(a.kind) - FINDING_KINDS.indexOf(b.kind) || a.file.localeCompare(b.file) || a.startLine - b.startLine || a.rule.localeCompare(b.rule),
+  );
+  // Identical code can appear twice in one file, so the copies are numbered.
+  const copies = new Map<string, number>();
+  return sorted.map((finding) => {
+    const count = (copies.get(finding.fingerprint) ?? 0) + 1;
+    copies.set(finding.fingerprint, count);
+    return count > 1 ? { ...finding, fingerprint: sha256(`${finding.fingerprint}:${count}`).slice(0, 32) } : finding;
+  });
+}
 
 /** Checks Semgrep's JSON and turns it into the platform's own format. */
 export async function convertSemgrepOutput(
@@ -36,15 +63,7 @@ export async function convertSemgrepOutput(
   const fail = (message: string, cause?: unknown): never => {
     throw new AbhayError("scanner_failed", message, { cause });
   };
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch (error) {
-    return fail("The scanner returned output that could not be read.", error);
-  }
-  const parsed = outputSchema.safeParse(json);
-  if (!parsed.success) return fail("The scanner returned output in an unexpected format.", parsed.error);
-  const output = parsed.data;
+  const output = parseOutput(text, outputSchema, "code scanner");
 
   // Errors without a file are problems with the scan itself, such as an invalid rule.
   const fatal = output.errors.find((error) => error.level === "error" && !error.path);
@@ -75,6 +94,7 @@ export async function convertSemgrepOutput(
     const location = { rule, file, lines, startLine, endLine };
     const snippetStart = Math.max(1, startLine - CONTEXT_LINES);
     findings.push({
+      kind: "code",
       rule,
       title: result.extra.metadata.title ?? rule,
       severity: SEVERITIES.find((s) => s === level) ?? FALLBACK_SEVERITY[result.extra.severity.toUpperCase()] ?? "medium",
@@ -89,23 +109,13 @@ export async function convertSemgrepOutput(
     });
   }
 
-  findings.sort(
-    (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.file.localeCompare(b.file) || a.startLine - b.startLine || a.rule.localeCompare(b.rule),
-  );
-  // Identical code can appear twice in one file. Number the copies, so every fingerprint is unique.
-  const copies = new Map<string, number>();
-  for (const finding of findings) {
-    const count = (copies.get(finding.fingerprint) ?? 0) + 1;
-    copies.set(finding.fingerprint, count);
-    if (count > 1) finding.fingerprint = sha256(`${finding.fingerprint}:${count}`).slice(0, 32);
-  }
-
   return {
     scannerVersion: `Semgrep ${output.version}`,
     rulesVersion: options.rulesVersion,
-    findings,
+    findings: orderFindings(findings),
     unparsedFiles: [...new Set(output.errors.flatMap((error) => (error.path ? [path.posix.normalize(error.path)] : [])))].sort(),
     filesScanned: output.paths.scanned.length,
+    warnings: [],
   };
 }
 

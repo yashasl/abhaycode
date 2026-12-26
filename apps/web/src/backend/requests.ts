@@ -1,4 +1,4 @@
-import { DECISION_ACTIONS, FINDING_STATUSES, SEVERITIES, showHiddenCharacters } from "@abhay/core";
+import { DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, SEVERITIES, showHiddenCharacters } from "@abhay/core";
 import { z } from "zod";
 
 export const newProjectSchema = z.union([z.strictObject({ repositoryUrl: z.string().max(300) }), z.strictObject({ sample: z.literal(true) })]);
@@ -14,6 +14,7 @@ export const decisionSchema = z.strictObject({
 });
 
 export const findingFilterSchema = z.object({
+  kind: z.enum(FINDING_KINDS).optional().catch(undefined),
   severity: z.enum(SEVERITIES).optional().catch(undefined),
   status: z.enum(FINDING_STATUSES).optional().catch(undefined),
 });

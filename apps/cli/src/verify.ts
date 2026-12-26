@@ -49,7 +49,7 @@ export async function verify(target: string, options: { fixes: string; finding?:
       console.error("Testing in a sandbox. This can take a few minutes.");
       const report = await verifyFix({
         root, finding, edits, approvedDiffHash: approved, limits, owner: "cli", signal,
-        scan: (scan) => scanProject({ root, limits, owner: "cli", ...scan }),
+        scan: (scan) => scanProject({ root, packages: false, limits, owner: "cli", ...scan }),
         onCheck: (check) => console.error(`  ${CHECK_LABELS[check.name]} (${check.code} code): ${check.result}`),
       });
       console.log(formatReport(report));

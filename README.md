@@ -1,6 +1,6 @@
 # Abhay
 
-Abhay (अभय, Sanskrit for "fearless") scans a JavaScript or TypeScript project for security problems, explains each one in plain language and proposes a fix. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
+Abhay (अभय, Sanskrit for "fearless") scans a JavaScript or TypeScript project for security problems in its code, secrets left in its files and npm packages with known problems. It explains problems in the code in plain language and proposes fixes. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
 
 **Abhay never changes, merges or deploys code silently, and it never claims that a project is secure.**
 
@@ -21,7 +21,7 @@ npm start                # starts the web app and the worker
 DATABASE_URL=postgresql://abhay:abhay@127.0.0.1:5433/abhay
 ```
 
-Open <http://127.0.0.1:3000> and choose **Open the sample project**. The first scan downloads the scanner, which can take a few minutes. Press Ctrl+C to stop.
+Open <http://127.0.0.1:3000> and choose **Open the sample project**. The first scan downloads the scanners, which can take a few minutes. Press Ctrl+C to stop.
 
 For explanations and fixes, also set `AI_API_KEY` and `AI_MODEL`. For pull requests, set `GITHUB_TOKEN`. See the [setup guide](docs/setup.md).
 
@@ -46,7 +46,7 @@ apps/
 packages/
   db/                  BACKEND: database schema, migrations, job queue, rules for data changes
   core/                shared types, statuses, limits, safe paths
-  scanners/            Semgrep, our rules and result conversion
+  scanners/            Semgrep with our rules, Gitleaks, OSV-Scanner and result conversion
   ai/                  prompts, redaction, answer checks, diffs
   sandbox/             containers, limits, verification
   github/              cloning and pull requests
@@ -72,6 +72,9 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 ## Known limits
 
 - The rules in `packages/scanners/rules` cover common patterns only. Many problems are not found.
+- Packages are checked only when the project has a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. Their names and versions are sent to [osv.dev](https://osv.dev). When the check cannot run, the scan page says so.
+- Secrets are searched in the newest version of the files, not in the Git history.
+- The AI proposes fixes only for problems in the code, not for packages or secrets.
 - Verification supports npm projects with a `package-lock.json`. Projects that need install scripts, a database or the internet to build or test can give an inconclusive result.
 - Checks run on Node.js 26, whatever version the project asks for.
 - Secrets are removed by pattern before code is sent to the AI. Some can be missed.

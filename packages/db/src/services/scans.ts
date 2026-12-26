@@ -49,6 +49,7 @@ export async function completeScan(db: Database, scan: Pick<Scan, "id" | "projec
         rulesVersion: result.rulesVersion,
         filesScanned: result.filesScanned,
         unparsedFiles: result.unparsedFiles,
+        warnings: result.warnings,
         endedAt: new Date(),
       },
     });
