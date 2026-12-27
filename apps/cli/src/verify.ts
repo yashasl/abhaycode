@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createFixDiff } from "@abhay/ai";
-import { AbhayError, editSchema, type Limits, VERIFIED_NOTICE } from "@abhay/core";
+import { AbhayError, COVERAGE_TEXT, editSchema, type Limits, VERIFIED_NOTICE } from "@abhay/core";
 import { CHECK_LABELS, type VerificationReport, verifyFix } from "@abhay/sandbox";
 import { scanProject } from "@abhay/scanners";
 import { z } from "zod";
@@ -62,6 +62,7 @@ export async function verify(target: string, options: { fixes: string; finding?:
 function formatReport(report: VerificationReport): string {
   const lines = [`\nResult: ${report.result.toUpperCase()}`, report.reason, ""];
   if (report.noTests) lines.push("No tests found. The behaviour of the code was not tested.", "");
+  else if (report.checks.some((check) => check.name === "tests" && check.code === "fixed" && check.result === "passed")) lines.push(COVERAGE_TEXT[report.coverage], "");
   lines.push("Checks:");
   for (const check of report.checks) lines.push(`  ${check.result.padEnd(7)}  ${CHECK_LABELS[check.name]} (${check.code} code), ${(check.durationMs / 1000).toFixed(1)} s`);
   if (report.notRun.length > 0) lines.push("", "Not checked:", ...report.notRun.map((check) => `  ${CHECK_LABELS[check.name]}: ${check.reason}`));

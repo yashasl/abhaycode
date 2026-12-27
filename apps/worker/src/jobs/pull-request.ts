@@ -1,7 +1,7 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
 import { createFixDiff } from "@abhay/ai";
-import { AbhayError, editSchema, publicErrorMessage } from "@abhay/core";
+import { AbhayError, type Coverage, COVERAGE, editSchema, publicErrorMessage } from "@abhay/core";
 import { completePullRequest, failPullRequest, hasValidApproval } from "@abhay/db";
 import { openPullRequest, parseRepositoryUrl } from "@abhay/github";
 import { z } from "zod";
@@ -9,6 +9,14 @@ import type { ActiveJobs, WorkerContext } from "../context.ts";
 import { downloadProject } from "../files.ts";
 
 const CHECKS: Record<string, string> = { install: "install", build: "build", typecheck: "type check", tests: "tests" };
+
+const coverageSchema = z.enum(COVERAGE).catch("unknown");
+const PULL_REQUEST_COVERAGE: Record<Coverage, string> = {
+  all: " The tests ran every changed line.",
+  some: " The tests ran only some of the changed lines.",
+  none: " No test ran the changed lines, so please try the change yourself.",
+  unknown: " It was not measured whether the tests ran the changed lines.",
+};
 
 export async function runPullRequest(context: WorkerContext, active: ActiveJobs, id: string): Promise<void> {
   const { db } = context;
@@ -51,7 +59,7 @@ export async function runPullRequest(context: WorkerContext, active: ActiveJobs,
         body: [
           `This changes ${names.map((name) => `\`${name}\``).join(", ")}.`,
           `It is based on commit ${fix.baseCommit}. A person reviewed and approved the change before it was opened.`,
-          `Checks that passed in an isolated environment: ${passed.join(", ") || "none"}.${verification.noTests ? " No tests were found." : ""}`,
+          `Checks that passed in an isolated environment: ${passed.join(", ") || "none"}.${verification.noTests ? " No tests were found." : passed.includes("tests") ? PULL_REQUEST_COVERAGE[coverageSchema.parse(verification.coverage)] : ""}`,
           "Please review it before you merge it.",
         ].join("\n\n"),
         files: await Promise.all(files.map(async (file) => ({ ...file, executable: ((await stat(path.join(root, file.path))).mode & 0o111) !== 0 }))),

@@ -1,4 +1,4 @@
-import { AbhayError, type VerificationResult } from "@abhay/core";
+import { AbhayError, type Coverage, type VerificationResult } from "@abhay/core";
 import { type Database, isDuplicate } from "../client.ts";
 import type { Prisma, Verification } from "../generated/client.ts";
 import type { JobQueue } from "../queue.ts";
@@ -30,7 +30,7 @@ export async function requestVerification(db: Database, queue: JobQueue, fixId: 
 export async function completeVerification(
   db: Database,
   id: string,
-  report: { result: VerificationResult; reason: string; noTests: boolean; notRun: Prisma.InputJsonValue },
+  report: { result: VerificationResult; reason: string; noTests: boolean; coverage: Coverage; notRun: Prisma.InputJsonValue },
 ): Promise<void> {
   await db.$transaction(async (tx) => {
     const verification = await tx.verification.findUniqueOrThrow({ where: { id }, include: { fix: { include: { finding: { include: { scan: true } } } } } });

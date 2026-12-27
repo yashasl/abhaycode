@@ -32,6 +32,8 @@ Each entry gives the decision and its reason.
 - **Added to version 1.0 at the request of the project owner.** The master prompt planned both for later. The version number stays 1.0.0.
 - **OSV-Scanner for packages, Gitleaks for secrets.** Both are open source, need no account and run from images pinned by digest.
 - **Online lookup at osv.dev.** The data is always current and nothing large is downloaded. The scanner reaches only that address, through the same kind of proxy as package installs. When it fails, the scan still finishes and shows a warning.
+- **Missing names are found by the TypeScript compiler,** which only reads the changed file. Only problems that the original does not have count. The AI gets one more try when its fix has such a problem, and verification checks again.
+- **Coverage of the changed lines comes from Node.js itself** (`NODE_V8_COVERAGE`), so projects need no extra package. It never changes the result, because project code could influence it. When the positions do not match the file, the answer is "unknown", not a guess.
 - **Verification does not check packages,** because a fix cannot change a lockfile. It does search for secrets, so a fix that adds one fails.
 - **One finding for each package version in a lockfile,** not for each known problem. A new problem changes the fingerprint, so a dismissed package appears again.
 - **No AI fixes for packages and secrets.** A secret must be replaced at its service, and a package update needs an install.

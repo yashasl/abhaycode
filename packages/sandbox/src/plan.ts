@@ -4,6 +4,7 @@ import { z } from "zod";
 export type ProjectCheck = "build" | "typecheck" | "tests";
 
 export const CHECK_LABELS = {
+  names: "Missing names",
   apply: "Apply the fix",
   install: "Install packages",
   build: "Build",
@@ -23,6 +24,8 @@ export interface VerificationPlan {
   unsupported?: string;
   checks: { name: ProjectCheck; command: string[] }[];
   skipped: SkippedCheck[];
+  /** The tests run the files of the project as they are, so a file that was never loaded was not tested. */
+  directTests?: boolean;
 }
 
 const manifestSchema = z.object({
@@ -68,7 +71,10 @@ export async function planVerification(root: string, file = ""): Promise<Verific
     plan.checks.push({ name: "typecheck", command: ["node", "node_modules/typescript/bin/tsc", "--noEmit", "-p", "tsconfig.json"] });
   } else plan.skipped.push({ name: "typecheck", reason: "The project has no type check." });
 
-  if (scripts.test && !/no test specified/i.test(scripts.test)) plan.checks.push({ name: "tests", command: ["npm", "test"] });
-  else plan.skipped.push({ name: "tests", reason: "No tests found." });
+  if (scripts.test && !/no test specified/i.test(scripts.test)) {
+    plan.checks.push({ name: "tests", command: ["npm", "test"] });
+    // Tools such as Vitest and Jest load code in their own way, and built code is in other files.
+    plan.directTests = !scripts.build && !usesTypeScript && /(^|[\s;&|/])(node|mocha|ava|tape)\b/.test(scripts.test) && !/vitest|jest|bun|tsx|ts-node|babel|webpack|rollup|esbuild|npm|yarn|pnpm/i.test(scripts.test);
+  } else plan.skipped.push({ name: "tests", reason: "No tests found." });
   return plan;
 }

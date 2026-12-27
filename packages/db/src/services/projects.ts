@@ -16,7 +16,8 @@ export async function activeProject(db: Database | Transaction, id: string): Pro
   return project;
 }
 
-export async function addProject(db: Database, input: NewProject): Promise<Project> {
+/** Adds a project, or gives the one that was added before with the same address. */
+export async function addProject(db: Database, input: NewProject): Promise<{ project: Project; added: boolean }> {
   const data =
     input.kind === "sample"
       ? { kind: input.kind, name: "Sample project", sourceKey: "sample" }
@@ -25,11 +26,12 @@ export async function addProject(db: Database, input: NewProject): Promise<Proje
     return await db.$transaction(async (tx) => {
       const project = await tx.project.create({ data });
       await audit(tx, project.id, "project_added");
-      return project;
+      return { project, added: true };
     });
   } catch (error) {
-    if (isDuplicate(error)) throw new AbhayError("conflict", "This project was already added.");
-    throw error;
+    if (!isDuplicate(error)) throw error;
+    const { id } = await db.project.findUniqueOrThrow({ where: { sourceKey: data.sourceKey }, select: { id: true } });
+    return { project: await activeProject(db, id), added: false };
   }
 }
 

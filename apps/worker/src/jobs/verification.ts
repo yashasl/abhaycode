@@ -42,12 +42,12 @@ export async function runVerification(context: WorkerContext, active: ActiveJobs
         },
       });
       if (signal.aborted) return;
-      const { result, reason, noTests, notRun } = report;
-      await completeVerification(db, id, { result, reason, noTests, notRun: notRun as unknown as Prisma.InputJsonValue });
+      const { result, reason, noTests, coverage, notRun } = report;
+      await completeVerification(db, id, { result, reason, noTests, coverage, notRun: notRun as unknown as Prisma.InputJsonValue });
     } catch (error) {
       if (signal.aborted) return;
       const reason = error instanceof AbhayError ? error.message : `The checks could not be completed. ${publicErrorMessage(error)}`;
-      await completeVerification(db, id, { result: "inconclusive", reason, noTests: false, notRun: [] });
+      await completeVerification(db, id, { result: "inconclusive", reason, noTests: false, coverage: "unknown", notRun: [] });
       throw error;
     }
   });
