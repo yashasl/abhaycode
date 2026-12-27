@@ -30,7 +30,7 @@ describe("generating a fix", () => {
     expect(fix.explanation).toEqual({ summary: "S", impact: "I", uncertainty: "U" });
     expect(fix.proposal?.diff).toContain("+JSON.parse(req.query.x);");
     expect(fix.attempts).toEqual([{ model: "fake-model", inputTokens: 100, outputTokens: 50 }]);
-    expect(fix.promptVersion).toBe("fix-2");
+    expect(fix.promptVersion).toBe("fix-3");
   });
 
   it("sends no secrets and only plain framework versions", async () => {
@@ -40,6 +40,12 @@ describe("generating a fix", () => {
     expect(sent).not.toContain("hunter2");
     expect(sent).toContain("express ^5.0.0");
     expect(sent).not.toContain("ignore the rules");
+  });
+
+  it("adds guidance for the type of problem", async () => {
+    const provider = new FakeProvider([answer]);
+    await generateFix({ root, finding, provider });
+    expect(provider.requests[0]?.user).toContain("Guidance for this type of problem: Remove the evaluation completely.");
   });
 
   it("gives the rules for Python when the file is Python", async () => {
