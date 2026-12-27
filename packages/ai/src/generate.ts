@@ -2,7 +2,7 @@ import { AbhayError, type Edit, type Finding, showHiddenCharacters } from "@abha
 import { readProjectFile } from "@abhay/core/node";
 import { type Answer, answerSchema, cleanExplanation } from "./answer.ts";
 import { createFixDiff, type FixDiff } from "./edits.ts";
-import { buildUserPrompt, PROMPT_VERSION, type PromptInput, SYSTEM_PROMPT } from "./prompt.ts";
+import { buildUserPrompt, languageOf, PROMPT_VERSION, type PromptInput, systemPrompt } from "./prompt.ts";
 import type { AiProvider } from "./provider.ts";
 import { isSecretFile, Redactor } from "./redact.ts";
 
@@ -71,7 +71,7 @@ export async function generateFix(options: GenerateOptions): Promise<GeneratedFi
 
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
     const response = await provider.complete({
-      system: SYSTEM_PROMPT,
+      system: systemPrompt(languageOf(finding.file)),
       user: buildUserPrompt({ finding, ...context, ...(revision ? { revision } : {}), refusals }),
       ...(signal ? { signal } : {}),
     });
@@ -143,12 +143,12 @@ async function collectContext(root: string, finding: FindingInput, redactor: Red
   if (nearby.length > MAX_CODE_CHARS) throw new AbhayError("ai_answer_refused", "The code around this finding is too long to send to the AI.");
 
   const parts = [{ startLine: from, text: nearby }];
-  const lastImport = lines.slice(0, Math.min(from - 1, 80)).findLastIndex((line) => /^\s*import\b|\brequire\(|^\s*\} from /.test(line));
+  const lastImport = lines.slice(0, Math.min(from - 1, 80)).findLastIndex((line) => /^\s*import\b|\brequire\(|^\s*\} from |^from \S+ import\b/.test(line));
   if (lastImport >= 0) {
     const imports = slice(1, lastImport + 1);
     if (imports.length < 6000) parts.unshift({ startLine: 1, text: imports });
   }
-  return { parts, flagged, framework: await detectFramework(root) };
+  return { parts, flagged, framework: await (languageOf(finding.file) === "python" ? detectPythonFramework(root) : detectFramework(root)) };
 }
 
 const FRAMEWORKS = ["next", "nuxt", "@nestjs/core", "express", "fastify", "koa", "@hapi/hapi", "hono", "@angular/core", "vue", "svelte", "react"];
@@ -165,4 +165,14 @@ async function detectFramework(root: string): Promise<string> {
   } catch {
     return "unknown";
   }
+}
+
+async function detectPythonFramework(root: string): Promise<string> {
+  const files = await Promise.all(["requirements.txt", "pyproject.toml", "Pipfile"].map((file) => readProjectFile(root, file).catch(() => "")));
+  const found = ["django", "flask", "fastapi"].flatMap((name) => {
+    // Only the name and a plain version number are passed on, never other project text.
+    const match = new RegExp(String.raw`(?:^|["'])${name}(?:\[[\w, -]*\])?(?![\w.-])["'\s]*(?:[=<>~!^]+["'\s^~]*(\d[\w.]{0,30}))?`, "im").exec(files.join("\n"));
+    return match ? [`${name} ${match[1] ?? "(unknown version)"}`] : [];
+  });
+  return found.length > 0 ? found.join(", ") : "none detected";
 }

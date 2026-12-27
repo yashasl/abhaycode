@@ -12,7 +12,15 @@ const LOCKFILES: Record<string, string> = {
   "npm-shrinkwrap.json": "package-lock.json",
   "yarn.lock": "yarn.lock",
   "pnpm-lock.yaml": "pnpm-lock.yaml",
+  "requirements.txt": "requirements.txt",
+  "poetry.lock": "poetry.lock",
+  "Pipfile.lock": "Pipfile.lock",
+  "uv.lock": "uv.lock",
 };
+/** Folders with installed packages. They are not part of the project. */
+const INSTALLED = ["node_modules", "site-packages"];
+/** Shows which package needs another one. */
+const WHO_NEEDS: Record<string, string> = { npm: "npm ls", PyPI: "pip show" };
 const SHOWN_PROBLEMS = 5;
 
 export interface Lockfile {
@@ -27,13 +35,32 @@ export async function findLockfiles(root: string): Promise<Lockfile[]> {
     const entries: Dirent[] = await readdir(path.join(root, folder), { withFileTypes: true });
     for (const entry of entries) {
       const file = path.posix.join(folder, entry.name);
-      if (entry.isDirectory() && entry.name !== "node_modules" && entry.name !== ".git") await visit(file);
+      if (entry.isDirectory() && !INSTALLED.includes(entry.name) && entry.name !== ".git") await visit(file);
       const format = LOCKFILES[entry.name];
       if (entry.isFile() && format && isSafeRelativePath(file)) found.push({ file, format });
     }
   };
   await visit("");
   return found.sort((a, b) => a.file.localeCompare(b.file));
+}
+
+/** The packages in a requirements.txt file, and in the files it includes, that have no exact version. */
+export async function findUnpinned(file: string, read: (file: string) => Promise<string>, seen = new Set<string>()): Promise<string[]> {
+  seen.add(file);
+  const found: string[] = [];
+  const text = (await read(file)).replace(/\\\r?\n/g, " ");
+  for (const line of text.split("\n").map((part) => part.replace(/(^|\s)#.*/, "").trim())) {
+    const included = /^(?:-r|--requirement)[\s=]*(\S+)/.exec(line)?.[1];
+    if (included) {
+      const next = path.posix.join(path.posix.dirname(file), included);
+      if (seen.has(next)) continue;
+      if (isSafeRelativePath(next)) found.push(...(await findUnpinned(next, read, seen).catch(() => [included])));
+      else found.push(included);
+    } else if (/^(-e|--editable)\b/.test(line) || (line !== "" && !line.startsWith("-") && !/^[\w.-]+\s*(\[[^\]]*\])?\s*={2,3}\s*[^\s*,;]+\s*(;|--|$)/.test(line))) {
+      found.push(/^\w[\w.-]*/.exec(line)?.[0] ?? line);
+    }
+  }
+  return found;
 }
 
 const problemSchema = z.object({
@@ -74,10 +101,13 @@ export function compareVersions(a: string, b: string): number {
   return [0, 1, 2].map((index) => (left[index] ?? 0) - (right[index] ?? 0)).find((difference) => difference !== 0) ?? 0;
 }
 
+/** Python treats "Flask_Cors" and "flask-cors" as the same package. */
+const pythonName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, "-");
+
 /** The first version after the installed one in which this problem is fixed. */
-function fixedVersion(problem: Problem, name: string, version: string): string | undefined {
+function fixedVersion(problem: Problem, { name, version, ecosystem }: { name: string; version: string; ecosystem: string }): string | undefined {
   return problem.affected
-    .filter((affected) => affected.package?.ecosystem === "npm" && affected.package.name === name)
+    .filter(({ package: item }) => item?.ecosystem === ecosystem && (item.name === name || (ecosystem === "PyPI" && pythonName(item.name) === pythonName(name))))
     .flatMap((affected) => affected.ranges.flatMap((range) => range.events.flatMap((event) => event.fixed ?? [])))
     .filter((fixed) => compareVersions(fixed, version) > 0)
     .sort(compareVersions)[0];
@@ -105,6 +135,18 @@ export function findPackageLine(lines: readonly string[], name: string, version:
   return index + 1 || 1;
 }
 
+/** The same for Python files, where the name can be written in several ways. */
+export function findPythonPackageLine(lines: readonly string[], name: string, version: string): number {
+  const find = (pattern: RegExp, reach: number) =>
+    lines.findIndex((line, start) => {
+      const written = pattern.exec(line)?.[1];
+      return written !== undefined && pythonName(written) === pythonName(name) && lines.slice(start, start + reach).some((next) => next.includes(version));
+    });
+  // poetry.lock and uv.lock, then Pipfile.lock, where a list of hashes comes before the version, then requirements.txt.
+  const index = [find(/^name = "([^"]+)"/, 3), find(/^\s*"([^"]+)": \{/, 200), find(/^\s*([\w.-]+)/, 1)].find((line) => line !== -1);
+  return (index ?? 0) + 1;
+}
+
 /** Turns OSV-Scanner's JSON into one finding for each vulnerable package version in each lockfile. */
 export async function convertOsvOutput(text: string, options: { folder: string; read: (file: string) => Promise<string> }): Promise<Finding[]> {
   const { results } = parseOutput(text, outputSchema, "package scanner");
@@ -118,7 +160,7 @@ export async function convertOsvOutput(text: string, options: { folder: string; 
       const problems = groups
         .flatMap((group) => {
           const problem = vulnerabilities.find((candidate) => group.ids.includes(candidate.id));
-          return problem ? [{ id: problem.id, summary: problem.summary, severity: severityOf(problem, group.max_severity), fixed: fixedVersion(problem, item.name, item.version) }] : [];
+          return problem ? [{ id: problem.id, summary: problem.summary, severity: severityOf(problem, group.max_severity), fixed: fixedVersion(problem, item) }] : [];
         })
         .sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity) || a.id.localeCompare(b.id));
       const [worst] = problems;
@@ -133,9 +175,9 @@ export async function convertOsvOutput(text: string, options: { folder: string; 
         : [
             target ? `Update it to version ${target} or later.` : "",
             unfixed.length > 0 ? `No fixed version is known for ${unfixed.slice(0, SHOWN_PROBLEMS).join(", ")}. Check whether you use the affected part, or choose another package.` : "",
-            `If another package brings it in, update that one. "npm ls ${item.name}" shows which.`,
+            `If another package brings it in, update that one.${WHO_NEEDS[item.ecosystem] ? ` "${WHO_NEEDS[item.ecosystem]} ${item.name}" shows which.` : ""}`,
           ].filter(Boolean).join(" ");
-      const startLine = findPackageLine(lines, item.name, item.version);
+      const startLine = (item.ecosystem === "PyPI" ? findPythonPackageLine : findPackageLine)(lines, item.name, item.version);
       // A new problem in a dismissed package gives a new fingerprint, so it is shown again.
       const hash = hashParts("package", file, item.name, item.version, ...problems.map((problem) => problem.id).sort());
       findings.set(hash, {
@@ -150,7 +192,7 @@ export async function convertOsvOutput(text: string, options: { folder: string; 
             "",
             ...listed,
             ...(problems.length > SHOWN_PROBLEMS ? [`And ${problems.length - SHOWN_PROBLEMS} more.`] : []),
-            "Details: https://osv.dev/list?ecosystem=npm&q=" + encodeURIComponent(item.name),
+            `Details: https://osv.dev/list?ecosystem=${encodeURIComponent(item.ecosystem)}&q=${encodeURIComponent(item.name)}`,
           ].join("\n"),
         ),
         file,

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "#frontend/styles/globals.css";
 
-export const metadata: Metadata = { title: { default: "Abhay", template: "%s | Abhay" }, description: "Review and test security fixes for JavaScript and TypeScript projects" };
+export const metadata: Metadata = { title: { default: "Abhay", template: "%s | Abhay" }, description: "Review and test security fixes for JavaScript, TypeScript and Python projects" };
 // Every page shows current data, and the security policy needs a new nonce each time.
 export const dynamic = "force-dynamic";
 

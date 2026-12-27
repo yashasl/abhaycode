@@ -10,7 +10,7 @@ const FIXTURES = path.join(import.meta.dirname, "../../../fixtures");
 const scan = (name: string) => scanProject({ root: path.join(FIXTURES, name), packages: false, limits: loadLimits(), owner: "test" });
 
 describe.concurrent("scanning the sample projects", () => {
-  it.each(["express-sample", "ts-sample"])("finds exactly the expected issues in %s", async (name) => {
+  it.each(["express-sample", "ts-sample", "python-sample"])("finds exactly the expected issues in %s", async (name) => {
     const expected = JSON.parse(await readFile(path.join(FIXTURES, name, "expected-findings.json"), "utf8")) as { rule: string; severity: string; file: string; line: number }[];
     const { findings } = await scan(name);
     const key = (f: { rule: string; severity: string; file: string }, line: number) => `${f.file}:${line} ${f.rule} ${f.severity}`;
@@ -51,6 +51,20 @@ describe.concurrent("scanning the sample projects", () => {
       expect(result.findings.find((finding) => finding.kind === "secret")).toMatchObject({ rule: "github-pat", file: "src/a.js", startLine: 2 });
       expect(result.findings.find((finding) => finding.kind === "package")).toMatchObject({ title: "Vulnerable package: lodash 4.17.4", severity: "critical", file: "package-lock.json" });
       expect(JSON.stringify(result)).not.toContain(secret);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("finds vulnerable Python packages and warns about loose versions", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "abhay-scan-"));
+    try {
+      await writeFile(path.join(root, "requirements.txt"), "jinja2\nDjango==3.2.0\n");
+      const result = await scanProject({ root, packages: true, limits: loadLimits(), owner: "test" });
+      expect(result.scannerVersion).toContain("OSV-Scanner");
+      expect(result.warnings).toHaveLength(1);
+      expect(result.warnings[0]).toContain("no exact version, so they could not be checked well: jinja2.");
+      expect(result.findings.find((finding) => finding.title.toLowerCase() === "vulnerable package: django 3.2.0")).toMatchObject({ kind: "package", file: "requirements.txt", startLine: 2 });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

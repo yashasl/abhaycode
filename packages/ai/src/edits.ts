@@ -19,14 +19,18 @@ const refuse = (reason: string): never => {
 const PROTECTED: readonly [RegExp, string][] = [
   [/(^|\/)(tests?|__tests__|__mocks__|specs?|e2e|cypress)\//i, "a test"],
   [/(^|[./_-])(test|spec)s?\.[cm]?[jt]sx?$/i, "a test"],
-  [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?)$/i, "a lockfile"],
+  [/(^|\/)(test_[^/]*|[^/]*_test|tests?|conftest)\.pyi?$/i, "a test"],
+  [/(^|\/)(package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|poetry\.lock|Pipfile\.lock|uv\.lock|pdm\.lock|pylock[^/]*\.toml)$/i, "a lockfile"],
+  [/(^|\/)(Pipfile|(requirements|constraints)[^/]*\.(txt|in)|requirements\/[^/]+\.(txt|in))$/i, "a list of packages"],
   [/(^|\/)package\.json$/i, "package.json"],
   [/(^|\/)\.github\//i, "a GitHub workflow or setting"],
   [/(^|\/)(\.semgrep[^/]*|\.eslint[^/]*|eslint\.config\.[^/]+|biome\.jsonc?|\.oxlintrc[^/]*|\.prettier[^/]*|\.snyk|\.nsprc|sonar-project\.properties|tslint\.json)(\/|$)/i, "a scanner or linter setting"],
+  [/(^|\/)(\.flake8|\.?ruff\.toml|\.?pylintrc[^/]*|\.bandit[^/]*|bandit\.ya?ml|\.?mypy\.ini|pyrightconfig\.json)$/i, "a scanner or linter setting"],
+  [/(^|\/)(pyproject\.toml|setup\.(cfg|py)|tox\.ini|\.?pytest\.(ini|toml)|noxfile\.py|\.coveragerc)$/i, "a build or test setting"],
   [/(^|\/)(tsconfig[^/]*\.json|jsconfig\.json|\.npmrc|\.gitattributes|\.gitmodules|(jest|vitest|vite|playwright|cypress)\.(config|workspace)\.[^/]+|\.mocharc[^/]*)$/i, "a build or test setting"],
 ];
 
-const SUPPRESSIONS = /nosem(?:grep)?\b|eslint-disable|@ts-(?:ignore|nocheck|expect-error)|biome-ignore|oxlint-disable|tslint:disable|NOSONAR|lgtm\s*\[|(?:istanbul|c8|v8)\s+ignore|noinspection|snyk:ignore|deepcode ignore/gi;
+const SUPPRESSIONS = /nosem(?:grep)?\b|eslint-disable|@ts-(?:ignore|nocheck|expect-error)|biome-ignore|oxlint-disable|tslint:disable|NOSONAR|lgtm\s*\[|(?:istanbul|c8|v8)\s+ignore|noinspection|snyk:ignore|deepcode ignore|#\s*(?:nosec|type:\s*ignore|pyright:\s*ignore|mypy:\s*ignore|pylint:\s*(?:disable|skip-file)|pragma:\s*no\s*cover)|\bnoqa\b/gi;
 
 const countSuppressions = (text: string): number => text.match(SUPPRESSIONS)?.length ?? 0;
 

@@ -16,9 +16,13 @@ const PATTERNS: readonly RegExp[] = [
   /(?<secret>\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|sk-[\w-]{16,}|[rs]k_(?:live|test)_\w{10,}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[\w-]{30,}|xox[abeoprs]-[\w-]{10,}|npm_[A-Za-z0-9]{30,}|SG\.[\w-]{16,}\.[\w-]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*))/g,
   /\bBearer\s+(?<secret>[\w.~+/-]{16,}=*)/g,
   // A name such as "password" followed by a text value.
-  new RegExp(String.raw`["'\x60]?${SECRET_NAME}["'\x60]?\s*(?::\s*[\w<>|\s]{1,40}?=|[:=]|\|\||\?\?|,)\s*(?<quote>["'\x60])(?<secret>(?:(?!\k<quote>)[^\\\n]|\\.){3,})\k<quote>`, "gi"),
+  new RegExp(String.raw`["'\x60]?${SECRET_NAME}["'\x60]?\]?\s*(?::\s*[\w<>|\s[\]]{1,40}?=|[:=]|\|\||\?\?|,)\s*[rbuf]{0,2}(?<quote>"""|\'\'\'|["'\x60])(?<secret>(?:(?!\k<quote>)[^\\\n]|\\.){3,})\k<quote>`, "gi"),
   // A fallback value: process.env.SECRET || "value"
   new RegExp(String.raw`process\.env\.${SECRET_NAME}\s*(?:\|\||\?\?)\s*(?<quote>["'\x60])(?<secret>(?:(?!\k<quote>)[^\\\n]|\\.){3,})\k<quote>`, "gi"),
+  // The same in Python: os.environ.get("SIGNING_SALT", "value")
+  /\b(?:environ\.get|getenv)\(\s*["'][^"'\n]*(?:key|secret|token|pass|pwd|credential|dsn|salt)[^"'\n]*["']\s*,\s*(?:default\s*=\s*)?[rbuf]{0,2}(?<quote>["'])(?<secret>(?:(?!\k<quote>)[^\\\n]|\\.){3,})\k<quote>/gi,
+  /\bhmac\.(?:new|digest)\(\s*[rbuf]{0,2}(?<quote>["'])(?<secret>(?:(?!\k<quote>)[^\\\n]){3,})\k<quote>/g,
+  /\bjwt\.(?:encode|decode)\((?:[^()\n]|\([^()\n]*\))*?,\s*[rbuf]{0,2}(?<quote>["'])(?<secret>(?:(?!\k<quote>)[^\\\n]){6,})\k<quote>/g,
   // The second value of functions that take a key.
   /\b(?:sign|verify|createHmac|createCipheriv|createDecipheriv|scryptSync|pbkdf2Sync)\((?:[^()\n]|\([^()\n]*\))*?,\s*(?<quote>["'`])(?<secret>(?:(?!\k<quote>)[^\\\n]){6,})\k<quote>/g,
   // Long random-looking text in quotes.

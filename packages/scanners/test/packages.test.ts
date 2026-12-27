@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { compareVersions, convertOsvOutput, findLockfiles, findPackageLine } from "../src/index.ts";
+import { compareVersions, convertOsvOutput, findLockfiles, findPackageLine, findPythonPackageLine, findUnpinned } from "../src/index.ts";
 
 const folder = "/scan/code/project";
 const lock = ["{", '  "packages": {', '    "node_modules/demo-extra": {', '      "version": "1.2.0"', "    },", '    "node_modules/demo": {', '      "version": "1.2.0"', "    }", "  }", "}"].join("\n");
@@ -64,14 +64,47 @@ describe("OSV-Scanner conversion", () => {
     expect(findPackageLine(["nothing"], "demo", "1.2.0")).toBe(1);
   });
 
+  it("uses Python names, advice and links for Python packages", async () => {
+    const vulnerability = { id: "GHSA-1", summary: "S", affected: [{ package: { name: "flask-cors", ecosystem: "PyPI" }, ranges: [{ events: [{ introduced: "0" }, { fixed: "4.0.2" }] }] }] };
+    const [finding] = await convertOsvOutput(
+      JSON.stringify({ results: [{ source: { path: `${folder}/requirements.txt` }, packages: [{ package: { name: "Flask_Cors", version: "3.0.0", ecosystem: "PyPI" }, vulnerabilities: [vulnerability], groups: [{ ids: ["GHSA-1"], max_severity: "7.5" }] }] }] }),
+      { folder, read: async () => "flask==3.1.3\nFlask.Cors==3.0.0" },
+    );
+    expect(finding).toMatchObject({ severity: "high", file: "requirements.txt", startLine: 2 });
+    expect(finding?.message).toContain("Update it to version 4.0.2 or later.");
+    expect(finding?.message).toContain('"pip show Flask_Cors"');
+    expect(finding?.message).toContain("ecosystem=PyPI&q=Flask_Cors");
+    expect(finding?.message).not.toContain("npm");
+  });
+
+  it("finds the package in Python lockfiles", () => {
+    expect(findPythonPackageLine(["django-extra==3.2.0", "Django==3.2.0"], "django", "3.2.0")).toBe(2);
+    expect(findPythonPackageLine(["[package.dependencies]", 'django = ">=3.2.0"', "[[package]]", 'name = "django"', 'version = "3.2.0"'], "django", "3.2.0")).toBe(4);
+    expect(findPythonPackageLine(['"default": {', '  "django": {', '    "hashes": [', '      "sha256:a"', "    ],", '    "index": "pypi",', '    "version": "==3.2.0"'], "django", "3.2.0")).toBe(2);
+    expect(findPythonPackageLine(["nothing"], "django", "3.2.0")).toBe(1);
+  });
+
+  it("finds Python packages without an exact version, also in included files", async () => {
+    const files: Record<string, string> = {
+      "requirements.txt": [
+        "# comment", "", "--index-url https://pypi.org/simple", "Flask==3.1.3  # web", 'requests[socks]==2.32.0 ; python_version > "3"', "hashed==1.0 \\", "    --hash=sha256:abc",
+        "django>=4.2", "jinja2", "numpy==2.*", "tool @ https://example.com/tool.zip", "-e ./local", "-r more/base.txt", "-r ../outside.txt",
+      ].join("\n"),
+      "more/base.txt": "-r ../requirements.txt\nurllib3~=2.0\n",
+    };
+    const read = async (file: string) => files[file] ?? Promise.reject(new Error("missing"));
+    expect(await findUnpinned("requirements.txt", read)).toEqual(["django", "jinja2", "numpy", "tool", "-e ./local", "urllib3", "../outside.txt"]);
+  });
+
   it("finds lockfiles but not those of installed packages or behind links", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "abhay-locks-"));
     try {
       await mkdir(path.join(root, "web"));
       await mkdir(path.join(root, "node_modules/x"), { recursive: true });
-      for (const file of ["package-lock.json", "web/yarn.lock", "node_modules/x/package-lock.json"]) await writeFile(path.join(root, file), "{}");
+      await mkdir(path.join(root, "venv/site-packages/x"), { recursive: true });
+      for (const file of ["package-lock.json", "web/yarn.lock", "node_modules/x/package-lock.json", "requirements.txt", "uv.lock", "poetry.lock", "Pipfile.lock", "venv/site-packages/x/requirements.txt"]) await writeFile(path.join(root, file), "{}");
       await symlink("/etc/passwd", path.join(root, "web/package-lock.json"));
-      expect((await findLockfiles(root)).map((lockfile) => lockfile.file)).toEqual(["package-lock.json", "web/yarn.lock"]);
+      expect((await findLockfiles(root)).map((lockfile) => lockfile.file)).toEqual(["package-lock.json", "Pipfile.lock", "poetry.lock", "requirements.txt", "uv.lock", "web/yarn.lock"]);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

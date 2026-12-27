@@ -33,8 +33,8 @@ const manifestSchema = z.object({
 
 const TYPECHECK_SCRIPTS = ["typecheck", "type-check", "check-types", "check:types", "types", "tsc"];
 
-/** Reads the project's settings to decide what can be checked. Runs nothing. */
-export async function planVerification(root: string): Promise<VerificationPlan> {
+/** Reads the project's settings to decide what can be checked for a change in `file`. Runs nothing. */
+export async function planVerification(root: string, file = ""): Promise<VerificationPlan> {
   const has = (file: string) => readProjectFile(root, file, 100 * 1024 * 1024).then(() => true, () => false);
   const unsupported = (reason: string): VerificationPlan => ({
     unsupported: reason,
@@ -42,6 +42,8 @@ export async function planVerification(root: string): Promise<VerificationPlan> 
     skipped: (["install", "build", "typecheck", "tests"] as const).map((name) => ({ name, reason: "The project is not supported." })),
   });
 
+  // The checks below run only npm projects, so they would say nothing about a change in Python code.
+  if (/\.pyi?$/i.test(file)) return unsupported("Changes to Python code cannot be tested in the sandbox yet. Test the change yourself before you use it.");
   if (!(await has("package.json"))) return unsupported("The project has no package.json in its main folder.");
   if (!(await has("package-lock.json")) && !(await has("npm-shrinkwrap.json"))) {
     return unsupported("Only npm projects with a package-lock.json in the main folder can be verified.");

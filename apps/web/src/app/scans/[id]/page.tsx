@@ -29,7 +29,7 @@ export default async function ScanPage({ params, searchParams }: Props) {
       {scan.status === "failed" && <Notice tone="critical" title="The scan did not finish">{scan.error}</Notice>}
       {scan.status === "completed" && (
         <>
-          {scan.warnings.map((warning) => <div key={warning} className="mb-6"><Notice tone="medium" title="One check did not run">{warning}</Notice></div>)}
+          {scan.warnings.map((warning) => <div key={warning} className="mb-6"><Notice tone="medium" title="Not everything was checked">{warning}</Notice></div>)}
           <details className="panel mb-6">
             <summary className="cursor-pointer font-semibold">What was checked</summary>
             <div className="mt-3">
@@ -40,7 +40,7 @@ export default async function ScanPage({ params, searchParams }: Props) {
                   ["Files read", String(scan.filesScanned)],
                   ["Files not fully read", scan.unparsedFiles.length > 0 ? scan.unparsedFiles.join(", ") : "None"],
                   ["Time", scan.startedAt && scan.endedAt ? formatDuration(scan.endedAt.getTime() - scan.startedAt.getTime()) : "Not known"],
-                  ["Not checked", "Code in other languages, older versions in the Git history, and problems that the rules do not describe"],
+                  ["Not checked", "Code in languages other than JavaScript, TypeScript and Python, older versions in the Git history, and problems that the rules do not describe"],
                 ]}
               />
             </div>

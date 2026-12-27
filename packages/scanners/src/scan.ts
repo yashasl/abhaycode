@@ -1,10 +1,10 @@
 import path from "node:path";
-import { AbhayError, type Finding, type Limits, publicErrorMessage, type ScanResult } from "@abhay/core";
+import { AbhayError, type Finding, type Limits, publicErrorMessage, type ScanResult, showHiddenCharacters } from "@abhay/core";
 import { readProjectFile } from "@abhay/core/node";
 import { startProxy } from "@abhay/sandbox/proxy";
 import { DockerSession, ensureImage, GITLEAKS_IMAGE, GITLEAKS_VERSION, NODE_IMAGE, OSV_IMAGE, OSV_VERSION, SEMGREP_IMAGE, type StepOptions } from "@abhay/sandbox/docker";
 import { convertSemgrepOutput, hashRules, orderFindings, projectReader } from "./convert.ts";
-import { convertOsvOutput, findLockfiles } from "./packages.ts";
+import { convertOsvOutput, findLockfiles, findUnpinned } from "./packages.ts";
 import { convertGitleaksOutput } from "./secrets.ts";
 
 const RULES_FOLDER = path.join(import.meta.dirname, "..", "rules");
@@ -16,6 +16,13 @@ const MAX_LOCKFILE_BYTES = 50 * 1024 * 1024;
  */
 const CODE = "/scan/code";
 const PROJECT = `${CODE}/project`;
+
+/** Without an exact version, nobody can know from the file what is installed. */
+const unpinnedWarning = (file: string, names: string[]): string =>
+  showHiddenCharacters(
+    `Some packages in ${file} have no exact version, so they could not be checked well: ${names.slice(0, 5).map((name) => name.slice(0, 100)).join(", ")}${names.length > 5 ? ` and ${names.length - 5} more` : ""}. ` +
+      `If one of them is in the results, the lowest allowed version was checked. Write exact versions, such as "flask==3.1.3", or add a lockfile.`,
+  );
 
 export interface ScanOptions {
   /** Folder with the project. Nothing in it is executed. */
@@ -69,7 +76,7 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
           "--metrics=off", "--disable-version-check",
           // The project must not be able to hide findings.
           "--disable-nosem", "--no-git-ignore", "--x-ignore-semgrepignore-files",
-          "--exclude", "node_modules", "--exclude", "*.min.js",
+          "--exclude", "node_modules", "--exclude", "site-packages", "--exclude", "*.min.js",
           "--jobs", String(Math.max(1, Math.floor(limits.cpus))),
           ".",
         ],
@@ -92,8 +99,14 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
       const skipped = (reason: string) => ({ findings: [], warnings: [`Packages were not checked for known problems. ${reason}`], ran: false });
       if (!options.packages) return { findings: [], warnings: [], ran: false };
       const lockfiles = await findLockfiles(root);
-      if (lockfiles.length === 0) return skipped("The project has no package-lock.json, yarn.lock or pnpm-lock.yaml.");
+      if (lockfiles.length === 0) return skipped("The project has no package-lock.json, yarn.lock, pnpm-lock.yaml, requirements.txt, poetry.lock, Pipfile.lock or uv.lock.");
+      const readLockfile = (file: string) => readProjectFile(root, file, MAX_LOCKFILE_BYTES);
       try {
+        const warnings: string[] = [];
+        for (const { file } of lockfiles.filter((lockfile) => lockfile.format === "requirements.txt")) {
+          const unpinned = [...new Set(await findUnpinned(file, readLockfile))];
+          if (unpinned.length > 0) warnings.push(unpinnedWarning(file, unpinned));
+        }
         await ensureImage(OSV_IMAGE);
         const proxy = await startProxy(session, OSV_HOST);
         const { stdout, exitCode } = await runScanner("package scanner", {
@@ -108,9 +121,9 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
           env: { HTTPS_PROXY: proxy.url, https_proxy: proxy.url },
         });
         // 0: no problems, 1: problems found, 128: the lockfiles list no packages.
-        if (exitCode === 128) return { findings: [], warnings: [], ran: true };
+        if (exitCode === 128) return { findings: [], warnings, ran: true };
         if (exitCode !== 0 && exitCode !== 1) return skipped("osv.dev could not be reached, or a lockfile could not be read.");
-        return { findings: await convertOsvOutput(stdout, { folder: PROJECT, read: (file) => readProjectFile(root, file, MAX_LOCKFILE_BYTES) }), warnings: [], ran: true };
+        return { findings: await convertOsvOutput(stdout, { folder: PROJECT, read: readLockfile }), warnings, ran: true };
       } catch (error) {
         if (signal?.aborted) throw error;
         return skipped(publicErrorMessage(error));

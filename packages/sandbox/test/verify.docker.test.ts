@@ -31,6 +31,15 @@ describe.concurrent("verification", () => {
     expect(report.checks).toHaveLength(9);
   });
 
+  it("is inconclusive for Python code, but still scans the change again", async () => {
+    const report = await verifyFixture("python-sample", "python-sql-injection", [
+      { file: "shop/app.py", find: `f"SELECT id, name FROM products WHERE name = '{name}'"`, replace: '"SELECT id, name FROM products WHERE name = ?", (name,)' },
+    ], { owner });
+    expect(report.result).toBe("inconclusive");
+    expect(report.reason).toContain("Python code cannot be tested");
+    expect(report.checks.map((c) => `${c.name} ${c.result}`)).toEqual(["rescan passed"]);
+  });
+
   it("fails a fix that breaks a test", async () => {
     const report = await verifyFixture("express-sample", "code-injection", [{ file: "src/account.js", find: "eval(req.query.formula)", replace: "Number(req.query.formula)" }], { owner });
     expect(report).toMatchObject({ result: "failed", reason: "Tests passes on the original code but fails with the fix." });

@@ -45,6 +45,14 @@ describe("planning checks", () => {
     expect(plan.skipped.map((check) => check.reason)).toContain("No tests found.");
   });
 
+  it("does not judge Python code with npm checks", async () => {
+    await write({ scripts: { test: "x" } });
+    const plan = await planVerification(root, "server/app.py");
+    expect(plan.unsupported).toContain("Python");
+    expect(plan.checks).toEqual([]);
+    expect((await planVerification(root, "src/app.js")).unsupported).toBeUndefined();
+  });
+
   it("does not support other package managers or broken settings", async () => {
     expect((await planVerification(root)).unsupported).toContain("no package.json");
     await write({}, "yarn.lock");

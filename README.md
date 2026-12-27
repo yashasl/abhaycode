@@ -1,6 +1,6 @@
 # Abhay
 
-Abhay (अभय, Sanskrit for "fearless") scans a JavaScript or TypeScript project for security problems in its code, secrets left in its files and npm packages with known problems. It explains problems in the code in plain language and proposes fixes. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
+Abhay (अभय, Sanskrit for "fearless") scans a JavaScript, TypeScript or Python project for security problems in its code, secrets left in its files and npm or Python packages with known problems. It explains problems in the code in plain language and proposes fixes. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
 
 **Abhay never changes, merges or deploys code silently, and it never claims that a project is secure.**
 
@@ -72,10 +72,10 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 ## Known limits
 
 - The rules in `packages/scanners/rules` cover common patterns only. Many problems are not found.
-- Packages are checked only when the project has a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock` or `pnpm-lock.yaml`. Their names and versions are sent to [osv.dev](https://osv.dev). When the check cannot run, the scan page says so.
+- Packages are checked only when the project has a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock` or `uv.lock`. A `requirements.txt` needs exact versions. Their names and versions are sent to [osv.dev](https://osv.dev). When the check cannot run, the scan page says so.
 - Secrets are searched in the newest version of the files, not in the Git history.
 - The AI proposes fixes only for problems in the code, not for packages or secrets.
-- Verification supports npm projects with a `package-lock.json`. Projects that need install scripts, a database or the internet to build or test can give an inconclusive result.
+- Verification supports npm projects with a `package-lock.json`. Changes to Python code are not tested, so their result is always inconclusive. Projects that need install scripts, a database or the internet to build or test can give an inconclusive result.
 - Checks run on Node.js 26, whatever version the project asks for.
 - Secrets are removed by pattern before code is sent to the AI. Some can be missed.
 - Containers share the kernel of your computer. A virtual machine would isolate more strongly.

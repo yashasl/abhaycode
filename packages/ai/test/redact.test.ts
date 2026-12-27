@@ -22,6 +22,16 @@ describe("redaction", () => {
     ["a fallback value", 'const key = process.env.SESSION_SECRET || "hunter2";', "hunter2"],
     ["a signing key", 'jwt.sign({ id: user.id }, "hunter2-key", { expiresIn: 5 })', "hunter2"],
     ["a setting call", 'app.set("jwtSecret", "hunter2")', "hunter2"],
+    ["a Python value", "DB_PASSWORD = 'hunter2'", "hunter2"],
+    ["a Python value with a type", 'api_key: Optional[str] = "hunter2"', "hunter2"],
+    ["Python bytes", 'SECRET_KEY = b"hunter2"', "hunter2"],
+    ["a Python value in three quotes", 'password = """hunter2"""', "hunter2"],
+    ["a Python setting", 'app.config["SECRET_KEY"] = "hunter2"', "hunter2"],
+    ["a Python argument", 'connect(host="db", password="hunter2")', "hunter2"],
+    ["a Python fallback value", 'os.environ.get("KEY", "hunter2")', "hunter2"],
+    ["another Python fallback value", "os.getenv('SESSION_SALT', default='hunter2')", "hunter2"],
+    ["a Python signing key", 'hmac.new(b"hunter2", body, "sha256")', "hunter2"],
+    ["a Python token key", 'jwt.encode({"id": 1}, "hunter2-key", algorithm="HS256")', "hunter2"],
     ["a bearer header", "headers: { x: `Bearer abcdefghij0123456789` }", "abcdefghij0123456789"],
     ["long random text", `x("${"a1b2c3d4".repeat(5)}")`, "a1b2c3d4a1b2"],
   ])("removes %s", (_name, code, secret) => {
@@ -43,6 +53,11 @@ describe("redaction", () => {
 
   it("keeps ordinary code unchanged", () => {
     const code = 'const sql = `SELECT id FROM users WHERE email = \'${req.query.email}\'`;\nconst token = randomUUID();\nfetch("https://example.com/a/b");\nconst password = req.body.password;';
+    expect(new Redactor().redact(code).text).toBe(code);
+  });
+
+  it("keeps ordinary Python code unchanged", () => {
+    const code = 'name = request.args.get("name", "")\nhost = os.environ.get("HOST", "localhost")\npassword = request.form["password"]\ndigest = hmac.new(key, body, "sha256")\nrows = db.execute(f"SELECT id FROM users WHERE name = \'{name}\'")';
     expect(new Redactor().redact(code).text).toBe(code);
   });
 
