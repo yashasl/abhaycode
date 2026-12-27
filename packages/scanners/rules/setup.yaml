@@ -1,0 +1,92 @@
+# GitHub Actions workflows and Dockerfiles. The AI does not change these files, so every message says what to do.
+rules:
+  - id: workflow-script-injection
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      This workflow puts text from an issue, pull request, comment or branch name directly into a script. Anyone who writes that text can run commands in the workflow and may reach its secrets.
+      Put the value in an "env" entry of the step and use it in the script as a quoted variable, such as "$TITLE".
+    metadata: { title: Command injection in a workflow, level: high, cwe: CWE-78 }
+    paths: { include: ["**/.github/workflows/*.yml", "**/.github/workflows/*.yaml"] }
+    patterns:
+      - pattern-either:
+          - pattern: "run: $SCRIPT"
+          - pattern: "script: $SCRIPT"
+      - metavariable-regex:
+          metavariable: $SCRIPT
+          regex: '(?s).*\$\{\{[^}]*github\.(head_ref|event\.(issue|pull_request|discussion)\.(title|body)|event\.pull_request\.head\.(ref|label|repo\.default_branch)|event\.(comment|review|review_comment)\.body|event\.(head_commit|commits[^}]*)\.(message|author\.(name|email))|event\.pages[^}]*\.page_name)\b[^}]*\}\}'
+
+  - id: workflow-untrusted-checkout
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      This workflow runs with the rights and secrets of the repository, but downloads the code of a pull request that anyone can open. If a later step builds, installs or tests that code, a stranger can take the secrets.
+      Use the "pull_request" event instead, or do not download the code of the pull request here.
+    metadata: { title: Workflow runs code of strangers with secrets, level: high, cwe: CWE-829 }
+    paths: { include: ["**/.github/workflows/*.yml", "**/.github/workflows/*.yaml"] }
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              on:
+                ...
+                pull_request_target: ...
+                ...
+              ...
+          - pattern-inside: |
+              on: pull_request_target
+              ...
+          - pattern-inside: |
+              on: [..., pull_request_target, ...]
+              ...
+      - pattern: "ref: $REF"
+      - metavariable-regex: { metavariable: $REF, regex: '.*\$\{\{[^}]*(github\.event\.pull_request\.head\.(sha|ref)|github\.head_ref)[^}]*\}\}' }
+
+  - id: workflow-action-from-branch
+    languages: [yaml]
+    severity: WARNING
+    message: >-
+      This workflow uses an action from a branch, so its code can change at any time without you noticing. Use the full commit hash of a release instead, and write the version next to it in a comment.
+    metadata: { title: Workflow action without a fixed version, level: medium, cwe: CWE-1357 }
+    paths: { include: ["**/.github/workflows/*.yml", "**/.github/workflows/*.yaml"] }
+    patterns:
+      - pattern: "uses: $ACTION"
+      - metavariable-regex: { metavariable: $ACTION, regex: '^[\w.-]+/[^@\s]+@(main|master|develop|dev|latest)$' }
+
+  - id: workflow-all-permissions
+    languages: [yaml]
+    severity: WARNING
+    message: >-
+      This gives the workflow write access to everything in the repository. If one step is taken over, it can change code and releases. List only the permissions that the job needs, such as "contents: read".
+    metadata: { title: Workflow with too many permissions, level: medium, cwe: CWE-250 }
+    paths: { include: ["**/.github/workflows/*.yml", "**/.github/workflows/*.yaml"] }
+    pattern: "permissions: write-all"
+
+  - id: docker-secret-in-image
+    languages: [dockerfile]
+    severity: WARNING
+    message: >-
+      This writes a password, key or token into the image. Everyone who can download the image can read it. Give the value to the container when it starts, or use a build secret (RUN --mount=type=secret).
+    metadata: { title: Secret in a Docker image, level: medium, cwe: CWE-538 }
+    pattern-regex: '(?im)^[ \t]*(ENV|ARG)[ \t]+(\w*_)?(password|passwd|secret|token|api_?key|private_?key|secret_?key|access_?key)[ \t]*[= \t][ \t]*(?!["'']?(\$|["'']?[ \t]*$))\S[^\n]*'
+
+  - id: docker-download-and-run
+    languages: [dockerfile]
+    severity: WARNING
+    message: >-
+      This downloads a script and runs it without checking it. If the website or the connection is taken over, your image contains the code of an attacker. Download a fixed version, compare its checksum and only then run it.
+    metadata: { title: Downloaded script runs unchecked, level: medium, cwe: CWE-494 }
+    pattern-regex: '(?im)^[ \t]*RUN[ \t](?:\\\r?\n|[^\n])*?\b(curl|wget)\b(?:\\\r?\n|[^\n;&|])*\|[ \t]*(?:\\\r?\n[ \t]*)?(sudo[ \t]+)?(\S*/)?(ba|z|da|k)?sh\b'
+
+  - id: docker-runs-as-root
+    languages: [dockerfile]
+    severity: INFO
+    message: >-
+      No USER is set, so the program probably runs as root in the container. That makes a break-in worse. Add a USER line with a normal user before this line, such as "USER node" in the Node.js images. Some images already set a normal user.
+    metadata: { title: Container runs as root, level: low, cwe: CWE-250 }
+    patterns:
+      - pattern-either:
+          - pattern: CMD $...ARGS
+          - pattern: ENTRYPOINT $...ARGS
+      - pattern-not-inside: |
+          USER $USER
+          ...

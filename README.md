@@ -73,7 +73,9 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 
 - The rules in `packages/scanners/rules` cover common patterns only. Many problems are not found.
 - Packages are checked only when the project has a `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`, `pnpm-lock.yaml`, `requirements.txt`, `poetry.lock`, `Pipfile.lock` or `uv.lock`. A `requirements.txt` needs exact versions. Their names and versions are sent to [osv.dev](https://osv.dev). When the check cannot run, the scan page says so.
-- Secrets are searched in the newest version of the files, not in the Git history.
+- For GitHub projects, the last 5,000 commits of the scanned branch are searched for secrets too, but not other branches. The history must fit in the size limit. For a local folder, only the current files are searched. The scan page says when the history was not searched.
+- GitHub workflows and Dockerfiles are checked for a few common mistakes. The AI does not change them.
+- "Login without a limit" is only a hint: the limit can be in another file.
 - The AI proposes fixes only for problems in the code, not for packages or secrets.
 - Verification supports npm projects with a `package-lock.json`. Changes to Python code are not tested, so their result is always inconclusive. Projects that need install scripts, a database or the internet to build or test can give an inconclusive result.
 - Abhay says whether the tests ran the changed lines. This is a hint: project code can influence it, and with tools such as Vitest it is often unknown. A line that ran is not always a line that was checked.

@@ -16,6 +16,8 @@ export interface SecretScan {
   findings: Finding[];
   /** Removes every found secret from a text. */
   hide: (text: string) => string;
+  /** The values themselves, only to leave them out of the results for older versions. */
+  values: ReadonlySet<string>;
 }
 
 /**
@@ -68,5 +70,39 @@ export async function convertGitleaksOutput(text: string, options: { folder: str
       snippetStart,
     });
   }
-  return { findings, hide };
+  return { findings, hide, values: new Set(results.map((result) => result.Secret)) };
+}
+
+const historySchema = z.array(z.object({ RuleID: z.string().min(1), StartLine: z.number().int().positive(), File: z.string().min(1), Secret: z.string().min(1), Commit: z.string().regex(/^[0-9a-f]{40,64}$/) }));
+
+/** Findings for secrets that are only in older versions. Each secret is listed once, at the newest place where it was added. */
+export function convertHistoryOutput(text: string, current: ReadonlySet<string>): Finding[] {
+  const findings: Finding[] = [];
+  const seen = new Set(current);
+  for (const { RuleID: rule, StartLine: startLine, File: file, Secret, Commit } of parseOutput(text, historySchema, "secret scanner")) {
+    if (seen.has(Secret)) continue;
+    seen.add(Secret);
+    if (!isSafeRelativePath(file)) throw new AbhayError("scanner_failed", "The secret scanner returned an invalid file location.");
+    const hash = hashParts("old-secret", rule, file, Secret);
+    const unsure = rule === "generic-api-key";
+    findings.push({
+      kind: "secret",
+      rule,
+      title: "Secret in the Git history",
+      severity: unsure ? "low" : "high",
+      message: [
+        unsure ? "An older version of this file contains something that looks like a password, key or token. The rule is general, so it can be wrong." : `An older version of this file contains what looks like a real secret (${rule}).`,
+        `It was added in commit ${Commit.slice(0, 10)}. It is no longer in the newest version, but everyone who can download the repository can still read it.`,
+        "Replace it at the service that issued it. Then the old value is useless, and you do not have to rewrite the Git history.",
+      ].join(" "),
+      file,
+      startLine,
+      endLine: startLine,
+      fingerprint: hash,
+      matchHash: hash,
+      snippet: HIDDEN,
+      snippetStart: startLine,
+    });
+  }
+  return findings;
 }

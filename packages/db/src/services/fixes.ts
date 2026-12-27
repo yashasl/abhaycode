@@ -1,6 +1,7 @@
 import {
   AbhayError,
   assertFixStatusChange,
+  canProposeFix,
   DECISION_TARGET,
   type DecisionAction,
   type Edit,
@@ -50,7 +51,7 @@ export async function requestFix(db: Database, queue: JobQueue, findingId: strin
       const { finding, project } = await findingWithProject(tx, findingId);
       if (finding.status !== "open") throw new AbhayError("conflict", "The finding was dismissed.");
       // Checked before the agreement, so nothing about packages or secrets is ever sent.
-      if (finding.kind !== "code") throw new AbhayError("conflict", "The AI proposes fixes only for problems in the code. Follow the advice in the finding.");
+      if (!canProposeFix(finding)) throw new AbhayError("conflict", "The AI proposes fixes only for problems in the code. Follow the advice in the finding.");
       if (!project.aiConsentAt || project.aiConsentTo !== options.provider) {
         if (!options.consent) throw new AbhayError("ai_consent_required", `First agree to send code from this project to ${options.provider}.`);
         await tx.project.update({ where: { id: project.id }, data: { aiConsentAt: new Date(), aiConsentTo: options.provider } });

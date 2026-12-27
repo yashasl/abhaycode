@@ -10,6 +10,17 @@ const STEPS = {
     "Load the new value from an environment variable or a secret store, and keep it out of Git.",
     "Look for signs that someone used the old value.",
   ],
+  code: [
+    "Read what the scanner found. It says what to change in this file.",
+    "Make the change yourself and try it, for example by building the image or running the workflow.",
+    "Commit the change and scan again.",
+  ],
+};
+
+const NOTES: Record<keyof typeof STEPS, string> = {
+  secret: "The value is hidden in the results, and this finding is not sent to the AI. The downloaded copy of the project still contains the value until you delete the project in Abhay.",
+  package: "The AI does not propose a fix here, because only you can decide when to change a package.",
+  code: "The AI does not propose a fix here, because Abhay cannot test changes to workflows and Dockerfiles.",
 };
 
 /** Next steps for findings that the AI does not fix. */
@@ -21,7 +32,7 @@ export function Advice({ kind }: { kind: keyof typeof STEPS }) {
         {STEPS[kind].map((step) => <li key={step}>{step}</li>)}
       </ol>
       <p className="mt-4 text-soft">
-        {kind === "secret" ? "The value is hidden in the results, and this finding is not sent to the AI. The downloaded copy of the project still contains the value until you delete the project in Abhay." : "The AI does not propose a fix here, because only you can decide when to change a package."}
+        {NOTES[kind]}
       </p>
     </section>
   );

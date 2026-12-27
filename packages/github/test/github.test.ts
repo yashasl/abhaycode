@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { cloneFromRemote, copyLocalProject, hashFolder, parseRepositoryUrl } from "../src/index.ts";
+import { cloneFromRemote, copyLocalProject, downloadHistoryFromRemote, hashFolder, parseRepositoryUrl } from "../src/index.ts";
 
 const MB = 1024 * 1024;
 
@@ -87,6 +87,16 @@ describe("cloning", () => {
     const destination = path.join(folder, "large");
     await expect(cloneFromRemote(remote, { destination, maxBytes: MB, protocol: "file" })).rejects.toMatchObject({ code: "repository_too_large" });
     await expect(readdir(destination)).rejects.toThrow();
+  });
+
+  it("gets older versions without files, and says when some are left out", async () => {
+    const commit = git("rev-parse", "HEAD");
+    const all = path.join(folder, "history");
+    expect(await downloadHistoryFromRemote(remote, { destination: all, commit, maxBytes: 10 * MB, protocol: "file" })).toEqual({ complete: true });
+    expect(await readdir(all)).not.toContain("a.js");
+    const part = path.join(folder, "part");
+    expect(await downloadHistoryFromRemote(remote, { destination: part, commit, maxBytes: 10 * MB, protocol: "file", commits: 1 })).toEqual({ complete: false });
+    await expect(downloadHistoryFromRemote(remote, { destination: path.join(folder, "bad"), commit: "--help", maxBytes: MB })).rejects.toMatchObject({ code: "invalid_input" });
   });
 
   it("refuses other protocols and bad commits", async () => {

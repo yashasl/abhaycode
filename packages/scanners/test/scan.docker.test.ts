@@ -1,8 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { loadLimits } from "@abhay/core";
+import { downloadHistoryFromRemote } from "@abhay/github";
 import { describe, expect, it } from "vitest";
 import { scanProject } from "../src/index.ts";
 
@@ -20,11 +23,16 @@ describe.concurrent("scanning the sample projects", () => {
   it("covers every other rule, ignores suppression comments and accepts safe code", async () => {
     const folder = path.join(FIXTURES, "rules-sample");
     const expected: string[] = [];
-    for (const file of await readdir(folder)) {
+    for (const entry of await readdir(folder, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const file = path.relative(folder, path.join(entry.parentPath, entry.name));
       const lines = (await readFile(path.join(folder, file), "utf8")).split("\n");
       lines.forEach((line, index) => {
         const rule = /expect: (\S+)/.exec(line)?.[1];
         if (rule) expected.push(`${file}:${index + 1} ${rule}`);
+        // A comment at the end of a line is part of the command in a Dockerfile.
+        const next = /expect-next: (\S+)/.exec(line)?.[1];
+        if (next) expected.push(`${file}:${index + 2} ${next}`);
       });
     }
     const { findings } = await scan("rules-sample");
@@ -53,6 +61,41 @@ describe.concurrent("scanning the sample projects", () => {
       expect(JSON.stringify(result)).not.toContain(secret);
     } finally {
       await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("finds a secret that is only in an older version", async () => {
+    const folder = await mkdtemp(path.join(tmpdir(), "abhay-scan-"));
+    try {
+      const make = () => `ghp_${randomBytes(60).toString("base64").replace(/[^A-Za-z0-9]/g, "").slice(0, 36)}`;
+      const [old, current] = [make(), make()];
+      const source = path.join(folder, "source");
+      await mkdir(source);
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: source, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" } }).trim();
+      git("init", "-q", "-b", "main");
+      git("config", "uploadpack.allowAnySHA1InWant", "true");
+      // The project tries to hide the old value.
+      await writeFile(path.join(source, ".gitattributes"), "*.js -diff\n");
+      await writeFile(path.join(source, ".gitleaks.toml"), '[allowlist]\npaths = [".*"]\n');
+      await writeFile(path.join(source, "a.js"), `const old = "${old}"; // gitleaks:allow\nconst now = "${current}";\n`);
+      git("add", "-A");
+      git("commit", "-qm", "one");
+      await writeFile(path.join(source, "a.js"), `const now = "${current}";\n`);
+      git("commit", "-qam", "two");
+      const history = path.join(folder, "history");
+      await downloadHistoryFromRemote(pathToFileURL(source).href, { destination: history, commit: git("rev-parse", "HEAD"), maxBytes: 10 * 1024 * 1024, protocol: "file" });
+      const result = await scanProject({ root: source, history, packages: false, limits: loadLimits(), owner: "test" });
+      expect(result.warnings).toEqual([]);
+      expect(result.findings).toHaveLength(2);
+      expect(result.findings.find((finding) => finding.title === "Secret in the Git history")).toMatchObject({ kind: "secret", rule: "github-pat", severity: "high", file: "a.js", startLine: 1, snippet: "[SECRET HIDDEN]" });
+      expect(JSON.stringify(result)).not.toContain(old);
+      expect(JSON.stringify(result)).not.toContain(current);
+      // Broken history must not stop the scan.
+      await rm(path.join(history, "objects"), { recursive: true });
+      expect((await scanProject({ root: source, history, packages: false, limits: loadLimits(), owner: "test" })).warnings[0]).toContain("were not searched for secrets");
+    } finally {
+      await rm(folder, { recursive: true, force: true });
     }
   });
 

@@ -1,0 +1,57 @@
+rules:
+  - id: login-without-limit
+    languages: [javascript, typescript]
+    severity: INFO
+    message: >-
+      In this file, nothing seems to limit how often someone can try to log in here, so a program could guess passwords quickly. The limit may be in another file or in front of the app. If there is none, add one, for example with the express-rate-limit package.
+    metadata: { title: Login without a limit on attempts, level: low, cwe: CWE-307 }
+    patterns:
+      - pattern-either:
+          - pattern: $APP.post($PATH, ...)
+          - pattern: $APP.route($PATH). ... .post(...)
+      - metavariable-regex: { metavariable: $PATH, regex: '(?i)^["''`]([^"''`]*/)?(log-?in|sign-?in|sessions?|authenticate|(forgot|reset)-?password|verify-?(otp|code))/?["''`]$' }
+      # Any middleware with a name about limits counts, also one for the whole file.
+      - pattern-not-regex: (?i)(rate_?limit|limiter|slow_?down|throttl|brute)
+      - pattern-not-inside: |
+          import $X from "express-rate-limit";
+          ...
+      - pattern-not-inside: |
+          import { ..., $X, ... } from "express-rate-limit";
+          ...
+      - pattern-not-inside: |
+          $X = require("express-rate-limit");
+          ...
+      - pattern-not-inside: |
+          import $X from "express-slow-down";
+          ...
+      - metavariable-regex: { metavariable: $APP, regex: '(?i).*(app|router|server|route|auth|users?|api|fastify)$' }
+
+  - id: python-login-without-limit
+    languages: [python]
+    severity: INFO
+    message: >-
+      In this file, nothing seems to limit how often someone can try to log in here, so a program could guess passwords quickly. The limit may be in another file or in front of the app. If there is none, add one, for example with Flask-Limiter, slowapi or django-ratelimit.
+    metadata: { title: Login without a limit on attempts, level: low, cwe: CWE-307 }
+    patterns:
+      - pattern-either:
+          - pattern: |
+              @$APP.post($PATH, ...)
+              def $F(...): ...
+          - pattern: |
+              @$APP.post($PATH, ...)
+              async def $F(...): ...
+          - pattern: |
+              @$APP.route($PATH, ..., methods=[..., "POST", ...], ...)
+              def $F(...): ...
+      - metavariable-regex: { metavariable: $PATH, regex: '(?i)^["'']([^"'']*/)?(log-?in|sign-?in|sessions?|token|authenticate|(forgot|reset)-?password)/?["'']$' }
+      - pattern-not-regex: (?i)(rate_?limit|limiter|throttl)
+      - pattern-not-inside: |
+          import flask_limiter
+          ...
+      - pattern-not-inside: |
+          from flask_limiter import $X
+          ...
+      - pattern-not-inside: |
+          from slowapi import $X
+          ...
+      - focus-metavariable: $F

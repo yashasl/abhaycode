@@ -2,7 +2,7 @@
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { generateFix, providerFromSettings } from "@abhay/ai";
-import { AbhayError, loadLimits, publicErrorMessage } from "@abhay/core";
+import { AbhayError, canProposeFix, loadLimits, publicErrorMessage } from "@abhay/core";
 import { loadEnvFile } from "@abhay/core/node";
 import { scanProject } from "@abhay/scanners";
 import { confirmSending, formatFix } from "./ai.ts";
@@ -17,6 +17,7 @@ explains them and proposes fixes. It never changes your project.
 Usage:
   abhay scan <url-or-path> [--json]
       List problems in the code, secrets and packages with known problems.
+      For a URL, older versions in the Git history are searched for secrets too.
       Sends the names and versions of the packages to osv.dev.
   abhay review <url-or-path> [--finding <id>] [--save <file>] [--send-code]
       Explain each finding and propose a fix. Asks before code is sent to the AI.
@@ -36,7 +37,9 @@ interface Context {
 async function scan(target: string, json: boolean, { limits, signal }: Context): Promise<void> {
   await withProject(target, limits, signal, async (project) => {
     console.error("Scanning in an isolated container...");
-    const result = await scanProject({ root: project.root, packages: true, limits, owner: "cli", signal });
+    const history = await project.history();
+    const result = await scanProject({ root: project.root, packages: true, limits, owner: "cli", signal, ...(history.folder ? { history: history.folder } : {}) });
+    result.warnings.push(...history.warnings);
     if (json) {
       console.log(JSON.stringify({ commit: project.commit, ...result }, null, 2));
       return;
@@ -54,7 +57,7 @@ async function review(target: string, options: { finding?: string; save?: string
     console.log(`\n${formatScanSummary(result, project)}\n`);
     const { finding: id } = options;
     // Secrets are never sent to the AI. The advice in the finding is enough for them.
-    const findings = result.findings.filter((finding) => finding.kind === "code" && finding.fingerprint.startsWith(id ?? ""));
+    const findings = result.findings.filter((finding) => canProposeFix(finding) && finding.fingerprint.startsWith(id ?? ""));
     if (findings.length === 0) {
       console.log("There is nothing to review.");
       return;

@@ -5,7 +5,7 @@ import { startProxy } from "@abhay/sandbox/proxy";
 import { DockerSession, ensureImage, GITLEAKS_IMAGE, GITLEAKS_VERSION, NODE_IMAGE, OSV_IMAGE, OSV_VERSION, SEMGREP_IMAGE, type StepOptions } from "@abhay/sandbox/docker";
 import { convertSemgrepOutput, hashRules, orderFindings, projectReader } from "./convert.ts";
 import { convertOsvOutput, findLockfiles, findUnpinned } from "./packages.ts";
-import { convertGitleaksOutput } from "./secrets.ts";
+import { convertGitleaksOutput, convertHistoryOutput } from "./secrets.ts";
 
 const RULES_FOLDER = path.join(import.meta.dirname, "..", "rules");
 const OSV_HOST = "api.osv.dev";
@@ -34,6 +34,8 @@ export interface ScanOptions {
    * A fix cannot change a lockfile, so verification does not need it.
    */
   packages: boolean;
+  /** Git repository with older versions, from `downloadHistory`. They are searched for secrets only. */
+  history?: string;
   limits: Limits;
   owner: string;
   project?: string;
@@ -52,10 +54,10 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
     if (overlay) await session.copyIn(volume, overlay, "code/project");
     await session.copyIn(volume, RULES_FOLDER, "rules");
 
-    const runScanner = async (name: string, step: Pick<StepOptions, "image" | "command" | "workdir" | "network" | "env">) => {
+    const runScanner = async (name: string, step: Pick<StepOptions, "image" | "command" | "workdir" | "network" | "env">, source = volume) => {
       const result = await session.runStep({
         ...step,
-        volumes: [{ name: volume, path: "/scan", readOnly: true }],
+        volumes: [{ name: source, path: "/scan", readOnly: true }],
         timeoutMs: limits.scanMs,
         maxOutputBytes: 64 * 1024 * 1024,
       });
@@ -94,6 +96,28 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
       return convertGitleaksOutput(stdout, { folder: PROJECT, read });
     };
 
+    const scanHistory = async (): Promise<{ output?: string; warnings: string[] }> => {
+      if (!options.history) return { warnings: [] };
+      try {
+        const folder = await session.createVolume();
+        await session.copyIn(folder, options.history, "history");
+        const { stdout, output, exitCode } = await runScanner(
+          "secret scanner",
+          {
+            image: GITLEAKS_IMAGE,
+            command: ["git", "/scan/history", "--log-opts=refs/heads/history", "--no-banner", "--log-level", "error", "--ignore-gitleaks-allow", "--exit-code", "0", "--report-format", "json", "--report-path", "-"],
+          },
+          folder,
+        );
+        // The scanner ends normally even when Git could not read a commit. Then it only prints an error next to the results.
+        if (exitCode !== 0 || output.length > stdout.length) throw new AbhayError("scanner_failed", "The secret scanner did not finish.");
+        return { output: stdout, warnings: [] };
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        return { warnings: [`Older versions in the Git history were not searched for secrets. ${publicErrorMessage(error)}`] };
+      }
+    };
+
     /** The database of known problems is an outside service. When it is not available, the other results are still useful. */
     const scanPackages = async (): Promise<{ findings: Finding[]; warnings: string[]; ran: boolean }> => {
       const skipped = (reason: string) => ({ findings: [], warnings: [`Packages were not checked for known problems. ${reason}`], ran: false });
@@ -130,13 +154,14 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
       }
     };
 
-    const [code, secrets, packages] = await Promise.all([scanCode(), scanSecrets(), scanPackages()]);
+    const [code, secrets, packages, history] = await Promise.all([scanCode(), scanSecrets(), scanPackages(), scanHistory()]);
+    const oldSecrets = history.output === undefined ? [] : convertHistoryOutput(history.output, secrets.values);
     return {
       ...code,
       scannerVersion: [code.scannerVersion, `Gitleaks ${GITLEAKS_VERSION}`, ...(packages.ran ? [`OSV-Scanner ${OSV_VERSION}`] : [])].join(", "),
       // The other scanners can show the same lines, so secrets are hidden there too.
-      findings: orderFindings([...code.findings, ...secrets.findings, ...packages.findings].map((finding) => ({ ...finding, snippet: secrets.hide(finding.snippet) }))),
-      warnings: packages.warnings,
+      findings: orderFindings([...code.findings, ...secrets.findings, ...oldSecrets, ...packages.findings].map((finding) => ({ ...finding, snippet: secrets.hide(finding.snippet) }))),
+      warnings: [...packages.warnings, ...history.warnings],
     };
   } finally {
     await session.cleanup();

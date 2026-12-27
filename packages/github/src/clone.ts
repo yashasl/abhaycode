@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { AbhayError } from "@abhay/core";
+import { AbhayError, publicErrorMessage } from "@abhay/core";
 import { run } from "@abhay/core/node";
 import type { Repository } from "./url.ts";
 
@@ -40,11 +40,11 @@ export interface CloneResult {
 export const cloneRepository = (repository: Repository, options: CloneOptions): Promise<CloneResult> =>
   cloneFromRemote(`${repository.url}.git`, options);
 
-/** Separate from `cloneRepository` only so that tests can use a local repository. */
-export async function cloneFromRemote(remote: string, options: CloneOptions & { protocol?: "https" | "file" }): Promise<CloneResult> {
-  const { destination, maxBytes, commit } = options;
-  if (commit !== undefined && !/^[0-9a-f]{40}$/.test(commit)) throw new AbhayError("invalid_input", "The commit is not valid.");
+type Remote = CloneOptions & { protocol?: "https" | "file" };
 
+/** Runs Git in one folder, with a time and size limit and without the user's own settings. */
+function limitedGit(options: Omit<Remote, "commit">) {
+  const { destination, maxBytes } = options;
   // Start from a small environment, so the user's own Git settings and credentials are not used.
   const env: Record<string, string | undefined> = {
     PATH: process.env.PATH,
@@ -87,6 +87,14 @@ export async function cloneFromRemote(remote: string, options: CloneOptions & { 
     if (result.code !== 0) throw new AbhayError("repository_unavailable", message, { cause: new Error(result.stderr.slice(0, 2000)) });
     return result.stdout;
   };
+  return { required, tooLarge };
+}
+
+/** Separate from `cloneRepository` only so that tests can use a local repository. */
+export async function cloneFromRemote(remote: string, options: Remote): Promise<CloneResult> {
+  const { destination, maxBytes, commit } = options;
+  if (commit !== undefined && !/^[0-9a-f]{40}$/.test(commit)) throw new AbhayError("invalid_input", "The commit is not valid.");
+  const { required, tooLarge } = limitedGit(options);
 
   await mkdir(destination, { recursive: true });
   try {
@@ -108,5 +116,55 @@ export async function cloneFromRemote(remote: string, options: CloneOptions & { 
   } catch (error) {
     await rm(destination, { recursive: true, force: true });
     throw error;
+  }
+}
+
+/** Older commits are not downloaded. */
+const HISTORY_COMMITS = 5000;
+
+export interface HistoryOptions {
+  /** A new folder, outside the project. It becomes a Git repository without files. */
+  destination: string;
+  commit: string;
+  maxBytes: number;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+/** Downloads the earlier versions that lead to a commit, only to search them for secrets. */
+export const downloadHistory = (repository: Repository, options: HistoryOptions): Promise<{ complete: boolean }> =>
+  downloadHistoryFromRemote(`${repository.url}.git`, options);
+
+/** Separate from `downloadHistory` only so that tests can use a local repository. */
+export async function downloadHistoryFromRemote(remote: string, options: HistoryOptions & { protocol?: "https" | "file"; commits?: number }): Promise<{ complete: boolean }> {
+  const { destination, maxBytes, commit } = options;
+  if (!/^[0-9a-f]{40}$/.test(commit)) throw new AbhayError("invalid_input", "The commit is not valid.");
+  const { required } = limitedGit(options);
+  await mkdir(destination, { recursive: true });
+  try {
+    await required(["init", "--quiet", "--bare", "--template="], maxBytes, "Git could not prepare a folder.");
+    await required(["fetch", "--quiet", `--depth=${options.commits ?? HISTORY_COMMITS}`, "--no-tags", "--no-recurse-submodules", "--", remote, `${commit}:refs/heads/history`], maxBytes, "The Git history could not be downloaded.");
+    // Git writes this file when it left out older commits.
+    const complete = await lstat(path.join(destination, "shallow")).then(() => false, () => true);
+    return { complete };
+  } catch (error) {
+    await rm(destination, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+export interface HistoryFolder {
+  folder?: string;
+  warnings: string[];
+}
+
+/** The other results are useful without the history, so a problem here becomes a warning. */
+export async function tryHistory(repository: Repository, options: HistoryOptions): Promise<HistoryFolder> {
+  try {
+    const { complete } = await downloadHistory(repository, options);
+    return { folder: options.destination, warnings: complete ? [] : [`The Git history is long, so only its newest part (${HISTORY_COMMITS} commits deep) was searched for secrets.`] };
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    return { warnings: [`Older versions in the Git history were not searched for secrets. ${publicErrorMessage(error)}`] };
   }
 }
