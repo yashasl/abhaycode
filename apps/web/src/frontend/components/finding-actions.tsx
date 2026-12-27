@@ -1,12 +1,12 @@
 "use client";
 
-import type { DecisionAction } from "@abhay/core";
+import type { AiProviderInfo, DecisionAction } from "@abhay/core";
 import { useState } from "react";
 import { callApi, useAction } from "#frontend/lib/api-client.ts";
 import { Button, ErrorText } from "./ui.tsx";
 
 /** Asks for agreement before the first code of a project is sent to the AI provider. */
-export function RequestFix({ findingId, needsConsent, provider, again }: { findingId: string; needsConsent: boolean; provider: string; again: boolean }) {
+export function RequestFix({ findingId, needsConsent, provider: { name: provider, notice }, again }: { findingId: string; needsConsent: boolean; provider: AiProviderInfo; again: boolean }) {
   const { run, error, busy } = useAction();
   const [agreed, setAgreed] = useState(false);
   const label = again ? "Ask the AI again" : "Explain and propose a fix";
@@ -23,6 +23,7 @@ export function RequestFix({ findingId, needsConsent, provider, again }: { findi
             <li>your comment and the earlier change, when you ask for a different one</li>
           </ul>
           <p>Passwords, keys and tokens that Abhay recognizes are removed first. It may miss some. {provider} may charge your account.</p>
+          {notice && <p className="mt-2 font-medium">{notice}</p>}
           <label className="mt-3 flex items-start gap-2 font-medium">
             <input type="checkbox" className="mt-1 size-4 shrink-0" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
             I agree to send this code to {provider}.

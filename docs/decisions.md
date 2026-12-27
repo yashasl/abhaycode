@@ -44,6 +44,13 @@ Each entry gives the decision and its reason.
 - **Fixes for Python code are not tested.** Installing Python packages can run code, so this needs its own design. The result is always inconclusive, also when the project has a `package.json`, because npm checks say nothing about Python code.
 - **A `requirements.txt` without exact versions gives a warning.** OSV-Scanner checks the lowest allowed version, which may not be the installed one.
 
+## AI providers
+
+- **Claude or Gemini, chosen by the name of the model.** There is no extra setting that could disagree with the model.
+- **Agreement belongs to one company.** After a change, each project asks again. The worker checks this too, right before anything is sent.
+- **Gemini is called without a package.** It is one request, so no dependency is needed. Redirects are refused, and the key is sent only in a header.
+- **The web app knows the name of the model,** to show the right company. It never gets the key.
+
 ## Working method
 
 - **All seven phases were built in one go.** The master prompt asks for a stop after each phase. The project owner later asked for the whole base version at once, with commits pushed to GitHub. The hand scoring of at least 30 AI fixes (phase 3) is still to be done by the owner.

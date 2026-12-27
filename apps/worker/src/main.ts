@@ -1,5 +1,5 @@
 import path from "node:path";
-import { AnthropicProvider } from "@abhay/ai";
+import { providerFromSettings } from "@abhay/ai";
 import { loadLimits, publicErrorMessage } from "@abhay/core";
 import { loadEnvFile, readSetting, REPOSITORY_ROOT, requireSetting } from "@abhay/core/node";
 import { createDatabase } from "@abhay/db";
@@ -20,11 +20,7 @@ async function main(): Promise<void> {
       dataFolder: path.resolve(REPOSITORY_ROOT, readSetting("ABHAY_DATA_FOLDER") ?? ".data"),
       owner: "worker",
       checkPackages: true,
-      aiProvider: () =>
-        new AnthropicProvider({
-          apiKey: requireSetting("AI_API_KEY", "for explanations and proposed fixes"),
-          model: requireSetting("AI_MODEL", "to choose the AI model"),
-        }),
+      aiProvider: providerFromSettings,
       githubToken: () => requireSetting("GITHUB_TOKEN", "to open pull requests"),
       log,
       onFatal: () => process.exit(1),

@@ -45,7 +45,20 @@ export const editSchema = z.strictObject({
 export type Edit = z.infer<typeof editSchema>;
 
 export const LOCAL_USER = "local-user";
-export const AI_PROVIDER_NAME = "Anthropic";
+
+/** The companies that can receive code. A project agrees to one of them by name, so a name must not change. */
+export const AI_PROVIDERS = {
+  anthropic: { id: "anthropic", name: "Anthropic", notice: "" },
+  gemini: {
+    id: "gemini",
+    name: "Google Gemini",
+    notice: "With a free Gemini key, Google may use what you send to improve its products, and people may read it. Use a free key only for public or test projects.",
+  },
+} as const;
+export type AiProviderInfo = (typeof AI_PROVIDERS)[keyof typeof AI_PROVIDERS];
+
+/** The company that offers a model. */
+export const aiProviderFor = (model: string | undefined): AiProviderInfo => (/^gemini-/i.test(model?.trim() ?? "") ? AI_PROVIDERS.gemini : AI_PROVIDERS.anthropic);
 
 /** Shown wherever a verification result appears. */
 export const VERIFIED_NOTICE =

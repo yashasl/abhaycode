@@ -11,9 +11,11 @@ Copy `.env.example` to `.env`. Git ignores this file. Never share it. Restart Ab
 | Setting | Value |
 |---|---|
 | `DATABASE_URL` | `postgresql://abhay:abhay@127.0.0.1:5433/abhay`. Only this computer can connect. |
-| `AI_API_KEY` | A key from the [Claude Console](https://platform.claude.com/). Requests are charged to that account. |
-| `AI_MODEL` | For example `claude-opus-5-6`. This model needs 30-day data retention at the provider. |
+| `AI_API_KEY` | A key from the [Claude Console](https://platform.claude.com/) or from [Google AI Studio](https://aistudio.google.com/apikey). It must belong to the company of the model. Requests can be charged to that account. |
+| `AI_MODEL` | For Claude, for example `claude-opus-5-6`. This model needs 30-day data retention at the provider. For Gemini, for example `gemini-3.8-flash`. A name that starts with `gemini-` uses Google, every other name uses Anthropic. |
 | `GITHUB_TOKEN` | Needed only for pull requests. |
+
+**Free Gemini keys:** some Gemini models can be used free of charge, within limits. Google may then use what you send to improve its products, and people may read it. Use a free key only for public or test projects.
 
 For `GITHUB_TOKEN`, create a fine-grained token on GitHub. Select only the repositories you want to use, and allow Contents (read and write) and Pull requests (read and write).
 

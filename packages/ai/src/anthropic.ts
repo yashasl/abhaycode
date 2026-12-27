@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
-import { AbhayError, AI_PROVIDER_NAME } from "@abhay/core";
+import { AbhayError, AI_PROVIDERS } from "@abhay/core";
 import { answerSchema } from "./answer.ts";
 import type { AiProvider, AiRequest, AiResponse } from "./provider.ts";
 
@@ -11,7 +11,7 @@ const STOPPED: Partial<Record<string, AiResponse["stopped"]>> = {
 };
 
 export class AnthropicProvider implements AiProvider {
-  readonly name = AI_PROVIDER_NAME;
+  readonly name = AI_PROVIDERS.anthropic.name;
   readonly #client: Anthropic;
   readonly #model: string;
 

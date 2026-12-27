@@ -1,5 +1,5 @@
 import { type AiAttempt, generateFix } from "@abhay/ai";
-import { editSchema, publicErrorMessage } from "@abhay/core";
+import { AbhayError, editSchema, publicErrorMessage } from "@abhay/core";
 import { completeFixRequest, failFixRequest, type Prisma } from "@abhay/db";
 import { z } from "zod";
 import type { ActiveJobs, WorkerContext } from "../context.ts";
@@ -19,6 +19,10 @@ export async function runFix(context: WorkerContext, active: ActiveJobs, id: str
     try {
       await db.fixRequest.update({ where: { id }, data: { status: "running" } });
       const provider = context.aiProvider();
+      // The model in .env can change after the user agreed. Agreement to one company is not agreement to another.
+      if (project.aiConsentTo !== provider.name) {
+        throw new AbhayError("ai_consent_required", `Nothing was sent. This project has no agreement to send code to ${provider.name}. Restart Abhay after a change in .env, then ask the AI again.`);
+      }
       const files = await downloadProject(context, project, signal, finding.scan.commit ?? undefined);
       const previous = request.previousFixId ? await db.fix.findUnique({ where: { id: request.previousFixId } }) : null;
       const answer = await generateFix({

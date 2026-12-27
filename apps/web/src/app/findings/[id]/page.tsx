@@ -1,5 +1,6 @@
-import { AI_PROVIDER_NAME, canChangeFixStatus, DECISION_TARGET, type DecisionAction, DECISION_ACTIONS } from "@abhay/core";
+import { canChangeFixStatus, DECISION_TARGET, type DecisionAction, DECISION_ACTIONS } from "@abhay/core";
 import Link from "next/link";
+import { getAiProvider } from "#backend/connections.ts";
 import { loadRecord } from "#backend/page-data.ts";
 import { getFinding } from "#backend/queries.ts";
 import { Advice } from "#frontend/components/advice.tsx";
@@ -74,7 +75,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
               {request && <JobProgress status={request.status} since={request.createdAt} title="Explanation and fix" />}
               {request?.status === "failed" && <Notice tone="critical" title="The AI request failed">{request.message}</Notice>}
               {request?.status === "completed" && request.message && <Notice tone="medium" title="No proposed fix">{request.message}</Notice>}
-              {canAsk && <RequestFix findingId={finding.id} needsConsent={!scan.project.aiConsentAt} provider={AI_PROVIDER_NAME} again={Boolean(request)} />}
+              {canAsk && <RequestFix findingId={finding.id} needsConsent={!scan.project.aiConsentAt || scan.project.aiConsentTo !== getAiProvider().name} provider={getAiProvider()} again={Boolean(request)} />}
             </div>
           </section>}
         </div>

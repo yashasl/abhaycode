@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { AnthropicProvider, generateFix } from "../src/index.ts";
+import { AnthropicProvider, GeminiProvider, generateFix } from "../src/index.ts";
 import { FakeProvider } from "../testing/fake-provider.ts";
 
 let root: string;
@@ -159,5 +159,66 @@ describe("Anthropic provider", () => {
     await expect(failed(401)).rejects.toThrow("did not accept AI_API_KEY");
     await expect(failed(404)).rejects.toThrow('does not know the model "test-model"');
     await expect(failed(400)).rejects.toThrow("refused the request");
+  });
+});
+
+describe("Gemini provider", () => {
+  const reply = (body: object, ...statuses: number[]) => {
+    const calls: { url: string; init: RequestInit; body: Record<string, unknown> }[] = [];
+    const fetch: typeof globalThis.fetch = async (url, init) => {
+      calls.push({ url: String(url), init: init ?? {}, body: JSON.parse(String(init?.body)) as Record<string, unknown> });
+      return new Response(JSON.stringify(body), { status: statuses[Math.min(calls.length, statuses.length) - 1] ?? 200 });
+    };
+    return { calls, provider: new GeminiProvider({ apiKey: "test-key", model: "gemini-test", fetch, retryAfterMs: [0, 0] }) };
+  };
+  const message = {
+    candidates: [{ finishReason: "STOP", content: { parts: [{ text: "thinking", thought: true }, { text: '{"a":' }, { text: "1}" }] } }],
+    usageMetadata: { promptTokenCount: 7, candidatesTokenCount: 3, thoughtsTokenCount: 5 },
+    modelVersion: "gemini-test-1",
+  };
+  const ask = { system: "s", user: "u" };
+
+  it("asks for structured output, gives no tools and keeps the key out of the address", async () => {
+    const { calls, provider } = reply(message);
+    expect(await provider.complete(ask)).toEqual({ text: '{"a":1}', model: "gemini-test-1", inputTokens: 7, outputTokens: 8 });
+    const [call] = calls;
+    expect(call?.url).toBe("https://generativelanguage.googleapis.com/v1beta/models/gemini-test:generateContent");
+    expect(call?.init).toMatchObject({ redirect: "error", headers: { "x-goog-api-key": "test-key" } });
+    expect(Object.keys(call?.body ?? {}).sort()).toEqual(["contents", "generationConfig", "store", "systemInstruction"]);
+    expect(call?.body).toMatchObject({ store: false, generationConfig: { responseFormat: { text: { mimeType: "APPLICATION_JSON", schema: { type: "object", additionalProperties: false } } } } });
+  });
+
+  it("reports answers that stopped early or were blocked", async () => {
+    for (const [finishReason, stopped] of [["SAFETY", "refusal"], ["MAX_TOKENS", "too_long"], ["OTHER", "invalid"]]) {
+      expect((await reply({ candidates: [{ finishReason }] }).provider.complete(ask)).stopped).toBe(stopped);
+    }
+    expect((await reply({ promptFeedback: { blockReason: "SAFETY" } }).provider.complete(ask)).stopped).toBe("refusal");
+    expect((await reply({}).provider.complete(ask)).stopped).toBe("invalid");
+  });
+
+  it("explains errors without leaking details", async () => {
+    const failed = (status: number, reason = "X") => reply({ error: { message: "internal detail", details: [{ reason }] } }, status).provider.complete(ask);
+    await expect(failed(400, "API_KEY_INVALID")).rejects.toThrow("did not accept AI_API_KEY");
+    await expect(failed(400)).rejects.toThrow("refused the request");
+    await expect(failed(404)).rejects.toThrow('does not know the model "gemini-test"');
+    await expect(failed(429)).rejects.toThrow("limit of the AI provider");
+    await expect(failed(500)).rejects.not.toThrow("internal detail");
+  });
+
+  it("tries again only when the server has a problem", async () => {
+    const recovered = reply(message, 503, 200);
+    expect((await recovered.provider.complete(ask)).text).toBe('{"a":1}');
+    expect(recovered.calls).toHaveLength(2);
+    const down = reply(message, 503);
+    await expect(down.provider.complete(ask)).rejects.toThrow("overloaded");
+    expect(down.calls).toHaveLength(3);
+    const limited = reply(message, 429);
+    await expect(limited.provider.complete(ask)).rejects.toThrow();
+    expect(limited.calls).toHaveLength(1);
+  });
+
+  it("stops when the request is cancelled", async () => {
+    const provider = new GeminiProvider({ apiKey: "k", model: "gemini-test", fetch: async (_url, init) => { init?.signal?.throwIfAborted(); return new Response("{}"); } });
+    await expect(provider.complete({ ...ask, signal: AbortSignal.abort() })).rejects.toThrow("cancelled");
   });
 });

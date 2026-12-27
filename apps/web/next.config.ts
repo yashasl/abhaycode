@@ -5,11 +5,14 @@ import type { NextConfig } from "next";
 
 const root = path.join(import.meta.dirname, "../..");
 
-// The web app gets only the database address. The AI and GitHub keys in .env are for the worker.
+// The web app gets only the database address and the name of the AI model. The AI and GitHub keys in .env are for the worker.
 const envFile = path.join(root, ".env");
-if (!process.env.DATABASE_URL && existsSync(envFile)) {
-  const value = parseEnv(readFileSync(envFile, "utf8")).DATABASE_URL;
-  if (value) process.env.DATABASE_URL = value;
+if (existsSync(envFile)) {
+  const settings = parseEnv(readFileSync(envFile, "utf8"));
+  for (const name of ["DATABASE_URL", "AI_MODEL"]) {
+    const value = settings[name];
+    if (!process.env[name] && value) process.env[name] = value;
+  }
 }
 
 export default {
