@@ -100,17 +100,20 @@ rules:
     severity: WARNING
     message: This compares a secret with ===, which can leak information through timing. Compare equal-length buffers with crypto.timingSafeEqual instead.
     metadata: { title: Secret compared without constant time, level: medium, cwe: CWE-208 }
-    pattern-either:
-      - patterns:
-          - pattern-either:
-              - pattern: $SECRET === $OTHER
-              - pattern: $SECRET !== $OTHER
-          - metavariable-regex: { metavariable: $SECRET, regex: '(?i)^.*(secret|token|key|signature|digest|hash|hmac).*$' }
-      - patterns:
-          - pattern-either:
-              - pattern: $OTHER === $SECRET
-              - pattern: $OTHER !== $SECRET
-          - metavariable-regex: { metavariable: $SECRET, regex: '(?i)^.*(secret|token|key|signature|digest|hash|hmac).*$' }
+    patterns:
+      - pattern-either:
+          - pattern: $SECRET === $OTHER
+          - pattern: $SECRET !== $OTHER
+          - pattern: $OTHER === $SECRET
+          - pattern: $OTHER !== $SECRET
+      # The whole name must describe a secret. Words such as "key" or "token" alone are too common.
+      - metavariable-regex:
+          metavariable: $SECRET
+          regex: '(?i)^[\w$.?]*((api|auth|access|refresh|reset|csrf|xsrf|session|secret|bearer|expected|stored|saved|valid)_?token|secret|signature|hmac|digest|(api|secret|private|signing)_?key|process\.env\.\w*(token|key))$'
+      # Checks for a missing value or a fixed word do not compare two secrets.
+      - metavariable-regex:
+          metavariable: $OTHER
+          regex: '^(?!["''`\d-]|(undefined|null|true|false)$|typeof\b|void\b)'
 
   - id: weak-bcrypt-rounds
     languages: [javascript, typescript]

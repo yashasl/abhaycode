@@ -27,10 +27,15 @@ res.send(error.stack); // expect: error-stack-exposed
 window.postMessage(payload, "*"); // expect: postmessage-wildcard-origin
 libxmljs.parseXml(req.body.xml, { noent: true }); // expect: xml-external-entities
 if (apiToken === expectedToken) allowRequest(); // expect: secret-constant-time-comparison
+if (req.query.token !== process.env.WEBHOOK_TOKEN) refuseRequest(); // expect: secret-constant-time-comparison
 bcrypt.hash(password, 8); // expect: weak-bcrypt-rounds
 const cipher = crypto.createCipheriv("aes-128-ecb", key, null); // expect: weak-cipher
 const session = jwt.sign({ id: 1 }, "example-signing-key"); // expect: hardcoded-jwt-secret
 const claims = jwt.verify(input, key, { algorithms: ["none"] }); // expect: jwt-none-algorithm
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0"; // expect: tls-verification-disabled
 element.innerHTML = window.location.hash; // expect: dangerous-inner-html
+element.innerHTML = comment; // expect: dangerous-inner-html
+fetch("/comment").then((r) => r.json()).then((data) => {
+  element.innerHTML = data.text; // expect: dangerous-inner-html
+});
 eval(req.query.x); // nosemgrep expect: code-injection

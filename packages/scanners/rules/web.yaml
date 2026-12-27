@@ -87,36 +87,27 @@ rules:
           - focus-metavariable: $URL
 
   - id: dangerous-inner-html
-    mode: taint
     languages: [javascript, typescript]
     severity: WARNING
-    message: Untrusted text is inserted into the page as HTML. It can run a script in the visitor's browser. Use plain text, or clean it with DOMPurify.
+    message: This inserts text into the page as HTML. If the text can come from a user, it can run a script in the visitor's browser. Use plain text, or clean it with DOMPurify.
     metadata: { title: HTML inserted without cleaning, level: medium, cwe: CWE-79 }
-    pattern-sources:
-      - patterns:
-          - pattern-either:
-              - pattern: $REQ.query
-              - pattern: $REQ.params
-              - pattern: $REQ.body
-              - pattern: $REQ.headers
-              - pattern: $REQ.cookies
-          - metavariable-regex: { metavariable: $REQ, regex: '^(req|request|_req)$' }
-      - pattern: window.location.hash
-      - pattern: window.location.search
-      - pattern: location.hash
-      - pattern: location.search
-    pattern-sanitizers:
-      - pattern: DOMPurify.sanitize(...)
-    pattern-sinks:
-      - patterns:
-          - pattern-either:
-              - pattern: $EL.innerHTML = $X
-              - pattern: $EL.outerHTML = $X
-              - pattern: document.write($X)
-          - focus-metavariable: $X
-      - patterns:
+    patterns:
+      - pattern-either:
           - pattern: "<$EL ... dangerouslySetInnerHTML={{__html: $X}} ... />"
-          - focus-metavariable: $X
+          - pattern: $EL.innerHTML = $X
+          - pattern: $EL.outerHTML = $X
+          - pattern: document.write($X)
+      - pattern-not: "<$EL ... dangerouslySetInnerHTML={{__html: \"...\"}} ... />"
+      - pattern-not: $EL.innerHTML = "..."
+      - pattern-not: $EL.outerHTML = "..."
+      - pattern-not: document.write("...")
+      - pattern-not: "<$EL ... dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(...)}} ... />"
+      - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+      - pattern-not: $EL.outerHTML = DOMPurify.sanitize(...)
+      - pattern-not: document.write(DOMPurify.sanitize(...))
+      - pattern-not-inside: |
+          const $X = DOMPurify.sanitize(...);
+          ...
 
   - id: insecure-cookie
     languages: [javascript, typescript]
