@@ -38,6 +38,18 @@ export function RequestFix({ findingId, needsConsent, provider: { name: provider
   );
 }
 
+export function PrepareUpdate({ findingId, again }: { findingId: string; again: boolean }) {
+  const { run, error, busy } = useAction();
+  return (
+    <div>
+      <Button look={again ? "plain" : "primary"} disabled={busy} onClick={() => void run(async () => { await callApi("POST", `/api/findings/${findingId}/fixes`); return undefined; })}>
+        {busy ? "Starting..." : again ? "Prepare the update again" : "Prepare the update"}
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
 export function DecisionForm({ fixId, diffHash, allowed }: { fixId: string; diffHash: string; allowed: DecisionAction[] }) {
   const { run, error, busy } = useAction();
   const [comment, setComment] = useState("");
@@ -55,7 +67,7 @@ export function DecisionForm({ fixId, diffHash, allowed }: { fixId: string; diff
   return (
     <div>
       <label htmlFor="comment" className="font-medium">Comment</label>
-      <p id="comment-help" className="text-sm text-soft">Optional, but needed when you ask for a different change. That comment is sent to the AI.</p>
+      <p id="comment-help" className="text-sm text-soft">{allowed.includes("request_changes") ? "Optional, but needed when you ask for a different change. That comment is sent to the AI." : "Optional."}</p>
       <textarea id="comment" rows={2} maxLength={2000} className="field mt-1" value={comment} aria-describedby="comment-help" aria-invalid={missing} onChange={(event) => setComment(event.target.value)} />
       <div className="mt-3 flex flex-wrap gap-2">
         {allowed.includes("approve") && <Button look="primary" disabled={busy} onClick={() => decide("approve")}>Approve this change</Button>}

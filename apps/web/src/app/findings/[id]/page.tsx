@@ -1,4 +1,4 @@
-import { canChangeFixStatus, canProposeFix, DECISION_ACTIONS, DECISION_TARGET, type DecisionAction } from "@abhay/core";
+import { canChangeFixStatus, canProposeFix, DECISION_ACTIONS, DECISION_TARGET, type DecisionAction, packageUpdate } from "@abhay/core";
 import Link from "next/link";
 import { getAiProvider } from "#backend/connections.ts";
 import { loadRecord } from "#backend/page-data.ts";
@@ -6,7 +6,7 @@ import { getFinding } from "#backend/queries.ts";
 import { Advice } from "#frontend/components/advice.tsx";
 import { CodeView } from "#frontend/components/code-view.tsx";
 import { DiffView } from "#frontend/components/diff-view.tsx";
-import { DecisionForm, DismissForm, OpenPullRequest, RequestFix, VerifyButton } from "#frontend/components/finding-actions.tsx";
+import { DecisionForm, DismissForm, OpenPullRequest, PrepareUpdate, RequestFix, VerifyButton } from "#frontend/components/finding-actions.tsx";
 import { JobProgress } from "#frontend/components/job-progress.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { FIX_STATUS, formatTime, KIND_LABELS, SEVERITY_LABELS, VERIFICATION_RESULT } from "#frontend/lib/format.ts";
@@ -22,8 +22,9 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
   const [request] = finding.fixRequests;
   const [fix, ...olderFixes] = finding.fixes;
   const open = finding.status === "open";
+  const update = packageUpdate(finding);
   const preparing = request?.status === "queued" || request?.status === "running";
-  const allowed = fix && open && !preparing ? DECISION_ACTIONS.filter((action) => canChangeFixStatus(fix.status, DECISION_TARGET[action])) : [];
+  const allowed = fix && open && !preparing ? DECISION_ACTIONS.filter((action) => !(update && action === "request_changes") && canChangeFixStatus(fix.status, DECISION_TARGET[action])) : [];
   const canAsk = open && !preparing && (!fix || ["rejected", "replaced", "failed", "inconclusive"].includes(fix.status));
   const canVerify = fix && open && !preparing && canChangeFixStatus(fix.status, "verifying");
   const [verification] = fix?.verifications ?? [];
@@ -58,7 +59,23 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
             </div>
           </section>
 
-          {!canProposeFix(finding) && <Advice kind={finding.kind} />}
+          {!canProposeFix(finding) && (
+            <div className="grid min-w-0 gap-6">
+              {update && (
+                <section className="panel min-w-0" aria-labelledby="update">
+                  <h2 id="update">Update the package</h2>
+                  <p className="mt-1 mb-3 wrap-anywhere">Abhay can ask npm to change the lockfile, and package.json if needed, so that {update.name} has version {update.target} or later. You see the change before it is tested. No AI is used.</p>
+                  <div className="grid gap-3">
+                    {request && <JobProgress status={request.status} since={request.createdAt} title="Package update" />}
+                    {request?.status === "failed" && <Notice tone="critical" title="The update could not be prepared">{request.message}</Notice>}
+                    {request?.status === "completed" && request.message && <Notice tone="medium" title="No update found">{request.message}</Notice>}
+                    {canAsk && <PrepareUpdate findingId={finding.id} again={Boolean(request)} />}
+                  </div>
+                </section>
+              )}
+              <Advice kind={finding.kind} />
+            </div>
+          )}
           {canProposeFix(finding) && <section className="panel min-w-0" aria-labelledby="explanation">
             <h2 id="explanation">Explanation</h2>
             {explanation ? (
@@ -87,7 +104,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
               <Badge tone={FIX_STATUS[fix.status].tone}>{FIX_STATUS[fix.status].label}</Badge>
             </div>
             <p className="mt-1 mb-4 text-soft">{FIX_STATUS[fix.status].meaning} Your project does not change.</p>
-            <h3>Why this change <span className="text-sm font-normal text-soft">(AI-generated)</span></h3>
+            <h3>Why this change {!update && <span className="text-sm font-normal text-soft">(AI-generated)</span>}</h3>
             <p className="mb-4 whitespace-pre-wrap wrap-anywhere">{fix.reason}</p>
             <DiffView diff={fix.diff} />
             {verification && (

@@ -37,7 +37,8 @@ export default async function VerificationPage({ params }: { params: Promise<{ i
           <Notice tone={VERIFICATION_RESULT[result].tone} title={`Result: ${VERIFICATION_RESULT[result].label}`}>
             <p>{verification.reason}</p>
             {verification.noTests && <p className="mt-2 font-semibold">No tests found. Whether the project still works as before was not tested.</p>}
-            {tested && <p className={coverage === "all" ? "mt-2" : "mt-2 font-semibold"}>{COVERAGE_TEXT[coverage]}</p>}
+            {tested && finding.kind === "package" && <p className="mt-2">The tests of the project ran with the updated packages.</p>}
+            {tested && finding.kind !== "package" && <p className={coverage === "all" ? "mt-2" : "mt-2 font-semibold"}>{COVERAGE_TEXT[coverage]}</p>}
             {result === "verified" && <p className="mt-2">{VERIFIED_NOTICE}</p>}
             <p className="mt-2"><Link href={`/findings/${finding.id}`}>{result === "verified" ? "Back to the finding" : "Back to the finding to choose the next step"}</Link></p>
           </Notice>

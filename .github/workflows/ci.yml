@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [scan, verify, hostile, cleanup]
+        suite: [scan, verify, hostile, update, cleanup]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7

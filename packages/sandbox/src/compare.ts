@@ -9,6 +9,9 @@ const describe = (finding: { title: string; file: string; startLine: number }) =
  * Findings are matched by rule, file and flagged code, so unrelated findings may move to other lines.
  */
 export function compareScans(before: ScanResult, after: ScanResult, target: { rule: string; file: string; matchHash: string }): RescanOutcome {
+  // A scanner that could not run reports nothing, and that must never count as a fix.
+  if (before.scannerVersion !== after.scannerVersion) return { result: "inconclusive", message: "Not every scanner could run on both versions. Try again later." };
+
   const count = (scan: ScanResult, hash: string) => scan.findings.filter((finding) => finding.matchHash === hash).length;
 
   const originally = count(before, target.matchHash);

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { sampleProjectProvider } from "@abhay/ai/testing";
@@ -186,6 +186,19 @@ describe("from import to a verified fix, through the API", () => {
       expect(await api("POST", `/api/findings/${id}/fixes`, { consent: true })).toMatchObject({ status: 409, body: { error: { code: "conflict" } } });
       expect((await api("GET", `/api/scans/${scanId}/findings?kind=${kind}`)).body.findings).toHaveLength(1);
     }
+    expect(provider.requests).toHaveLength(sent);
+  });
+
+  it("prepares a package update without the AI", async () => {
+    const sent = provider.requests.length;
+    const lock = JSON.parse(await readFile(path.join(import.meta.dirname, "../../../fixtures/express-sample/package-lock.json"), "utf8")) as { packages: Record<string, { version: string }> };
+    const version = lock.packages["node_modules/qs"]?.version;
+    const { id } = await db.finding.create({
+      data: { scanId, kind: "package", rule: "vulnerable-package", title: `Vulnerable package: qs ${version}`, severity: "low", message: "Update it to version 999.0.0 or later.", file: "package-lock.json", startLine: 1, endLine: 1, fingerprint: "update", matchHash: "update", snippet: "", snippetStart: 1 },
+    });
+    expect((await api("POST", `/api/findings/${id}/fixes`, {})).status).toBe(202);
+    await waitFor(async () => ({ status: 200, body: await db.fixRequest.findFirst({ where: { findingId: id } }) }), (body) => settled(body.status));
+    expect(await db.fixRequest.findFirst({ where: { findingId: id } })).toMatchObject({ status: "completed", model: "npm", message: expect.stringContaining("does not allow version 999.0.0") });
     expect(provider.requests).toHaveLength(sent);
   });
 

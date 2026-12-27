@@ -5,6 +5,9 @@ import pg from "pg";
 
 const SERVER = process.env.ABHAY_TEST_DATABASE_SERVER ?? "postgresql://abhay:abhay@127.0.0.1:5433";
 
+/** The address of a database that a test created, for another process of the same test. */
+export const testDatabaseUrl = (name: `abhay_test_${string}`): string => `${SERVER}/${name}`;
+
 /** Creates an empty database for one test run. Never touches the normal "abhay" database. */
 export async function createTestDatabase(name: string): Promise<{ url: string; drop: () => Promise<void> }> {
   if (!/^abhay_test_[a-z0-9_]+$/.test(name)) throw new Error("Not a test database name");

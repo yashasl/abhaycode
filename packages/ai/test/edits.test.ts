@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createFixDiff } from "../src/index.ts";
+import { createEdits, createFixDiff, fixScope } from "../src/index.ts";
 
 let folder: string;
 let root: string;
@@ -108,5 +108,24 @@ describe("applying edits", () => {
 
   it("refuses a suppression that is split over two edits", async () => {
     await expect(apply([{ find: "run(input);\n", replace: "run(input); // nosem" }, { find: "same();\nsame", replace: "grep\nsame" }])).rejects.toThrow("hides a problem");
+  });
+});
+
+describe("changes that npm prepared", () => {
+  const entry = (name: string, version: string) => `    "node_modules/${name}": {\n      "version": "${version}",\n      "license": "MIT"\n    }`;
+  const lock = (version: string) => `{\n  "packages": {\n${[entry("a", "1.0.0"), entry("b", version), entry("c", "1.0.0"), entry("d", version)].join(",\n")}\n  }\n}\n`;
+
+  it("become edits that give exactly the same file again", async () => {
+    await writeFile(path.join(root, "package-lock.json"), lock("1.0.0"));
+    const edits = createEdits("package-lock.json", lock("1.0.0"), lock("1.2.0"));
+    const scope = fixScope({ kind: "package", file: "package-lock.json" });
+    expect((await createFixDiff(root, edits, ...scope)).files[0]?.after).toBe(lock("1.2.0"));
+    // The same edits are refused when they come from the AI.
+    await expect(createFixDiff(root, edits, ...fixScope({ kind: "code", file: "package-lock.json" }))).rejects.toThrow("protected");
+    await expect(createFixDiff(root, [{ file, find: "run(input);", replace: "x();" }], ...scope)).rejects.toThrow("outside the scope");
+  });
+
+  it("are refused when they are too large to review", () => {
+    expect(() => createEdits("package-lock.json", "a\n", `a\n${"b\n".repeat(20_000)}`)).toThrow("too large");
   });
 });

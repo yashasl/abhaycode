@@ -37,7 +37,8 @@ Each entry gives the decision and its reason.
 - **Coverage of the changed lines comes from Node.js itself** (`NODE_V8_COVERAGE`), so projects need no extra package. It never changes the result, because project code could influence it. When the positions do not match the file, the answer is "unknown", not a guess.
 - **The Git history is a second download,** kept outside the project folder and deleted after the scan. A problem with it gives a warning and never stops the scan. Only secrets that the newest version no longer has are listed, once each.
 - **Workflows and Dockerfiles get advice, not AI fixes,** because the sandbox cannot test them.
-- **Verification does not check packages,** because a fix cannot change a lockfile. It does search for secrets, so a fix that adds one fails.
+- **npm prepares package updates, not the AI.** It runs in a container without install scripts, changes only the lockfile (and package.json when it must), and tries the smallest change first. The result is an ordinary fix that a person approves. The AI can still never change these files.
+- **Verification checks packages only for package updates.** For other fixes the lockfile cannot change. It does search for secrets, so a fix that adds one fails.
 - **One finding for each package version in a lockfile,** not for each known problem. A new problem changes the fingerprint, so a dismissed package appears again.
 - **No AI fixes for packages and secrets.** A secret must be replaced at its service, and a package update needs an install.
 - **Gitleaks scans the folder above the project.** It reads settings from the scanned folder, so a project could otherwise hide its own secrets.

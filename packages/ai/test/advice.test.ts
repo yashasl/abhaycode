@@ -12,7 +12,7 @@ describe("advice for the AI", () => {
     // The AI does not change workflows and Dockerfiles.
     expect(rules.filter((rule) => !/^(workflow|docker)-/.test(rule) && !adviceFor(rule))).toEqual([]);
     expect(isSetupFile(".github/workflows/a.yml") && isSetupFile("api/Dockerfile") && isSetupFile("web.dockerfile")).toBe(true);
-    expect(isSetupFile("src/dockerfile-parser.js")).toBe(false);
+    expect(isSetupFile("src/dockerfile-parser.js") || isSetupFile("src/dockerfile.ts")).toBe(false);
   });
 
   it("knows nothing about other names", () => {

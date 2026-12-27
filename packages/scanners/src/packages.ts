@@ -1,7 +1,7 @@
 import type { Dirent } from "node:fs";
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { AbhayError, type Finding, SEVERITIES, type Severity, showHiddenCharacters } from "@abhay/core";
+import { AbhayError, compareVersions, type Finding, SEVERITIES, type Severity, showHiddenCharacters } from "@abhay/core";
 import { hashParts, isSafeRelativePath } from "@abhay/core/node";
 import { z } from "zod";
 import { parseOutput } from "./convert.ts";
@@ -93,13 +93,6 @@ const outputSchema = z.object({
     .nullable(),
 });
 type Problem = z.infer<typeof problemSchema>;
-
-const numbers = (version: string): number[] => (/^\D*(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version)?.slice(1) ?? []).map((part) => Number(part || 0));
-/** Compares the three main numbers of two versions. */
-export function compareVersions(a: string, b: string): number {
-  const [left, right] = [numbers(a), numbers(b)];
-  return [0, 1, 2].map((index) => (left[index] ?? 0) - (right[index] ?? 0)).find((difference) => difference !== 0) ?? 0;
-}
 
 /** Python treats "Flask_Cors" and "flask-cors" as the same package. */
 const pythonName = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, "-");
