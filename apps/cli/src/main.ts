@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { generateFix } from "@abhay/ai";
+import { generateFix, providerFromSettings } from "@abhay/ai";
 import { AbhayError, loadLimits, publicErrorMessage } from "@abhay/core";
 import { loadEnvFile } from "@abhay/core/node";
 import { scanProject } from "@abhay/scanners";
-import { confirmSending, createProvider, formatFix } from "./ai.ts";
+import { confirmSending, formatFix } from "./ai.ts";
 import { evaluate } from "./eval.ts";
 import { formatFinding, formatScanSummary, plain } from "./print.ts";
 import { withProject } from "./project.ts";
@@ -47,7 +47,7 @@ async function scan(target: string, json: boolean, { limits, signal }: Context):
 }
 
 async function review(target: string, options: { finding?: string; save?: string; sendCode: boolean }, { limits, signal }: Context): Promise<void> {
-  const provider = createProvider();
+  const provider = providerFromSettings();
   await withProject(target, limits, signal, async (project) => {
     console.error("Scanning in an isolated container...");
     const result = await scanProject({ root: project.root, packages: false, limits, owner: "cli", signal });

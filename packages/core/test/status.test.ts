@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   AbhayError,
+  aiProviderFor,
   assertFixStatusChange,
   canChangeFixStatus,
   FIX_STATUSES,
@@ -42,5 +43,12 @@ describe("fix status changes", () => {
     expect(statusesThatCanBecome("verifying")).toEqual(["approved", "inconclusive"]);
     expect(statusesThatCanBecome("pr_opened")).toEqual(["verified"]);
     expect(statusesThatCanBecome("proposed")).toEqual([]);
+  });
+});
+
+describe("AI providers", () => {
+  it("chooses the company by the name of the model", () => {
+    for (const model of ["gemini-3.8-flash", " Gemini-x "]) expect(aiProviderFor(model).name).toBe("Google Gemini");
+    for (const model of ["claude-opus-5-6", "my-gemini", "", undefined]) expect(aiProviderFor(model).name).toBe("Anthropic");
   });
 });

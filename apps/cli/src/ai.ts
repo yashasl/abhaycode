@@ -1,14 +1,8 @@
 import { createInterface } from "node:readline/promises";
-import { AbhayError, AI_PROVIDER_NAME } from "@abhay/core";
-import { requireSetting } from "@abhay/core/node";
-import { type AiProvider, AnthropicProvider, type GeneratedFix } from "@abhay/ai";
+import { AbhayError, aiProviderFor } from "@abhay/core";
+import { readSetting } from "@abhay/core/node";
+import type { GeneratedFix } from "@abhay/ai";
 import { plain } from "./print.ts";
-
-export const createProvider = (): AiProvider =>
-  new AnthropicProvider({
-    apiKey: requireSetting("AI_API_KEY", "for explanations and proposed fixes"),
-    model: requireSetting("AI_MODEL", "to choose the AI model"),
-  });
 
 export async function ask(question: string, signal: AbortSignal): Promise<string> {
   if (!process.stdin.isTTY) return "";
@@ -21,12 +15,13 @@ export async function ask(question: string, signal: AbortSignal): Promise<string
 }
 
 export async function confirmSending(count: number, agreed: boolean, signal: AbortSignal): Promise<void> {
+  const { name, notice } = aiProviderFor(readSetting("AI_MODEL"));
   console.error(`
-For each of ${count} findings, this sends the following to ${AI_PROVIDER_NAME}:
+For each of ${count} findings, this sends the following to ${name}:
   - the scanner rule and message
   - the file name, the imports and up to 40 lines of code on each side of the finding
   - the web framework and its version
-Likely secrets are removed first, but this cannot be guaranteed. The provider may charge for each request.
+Likely secrets are removed first, but this cannot be guaranteed. The provider may charge for each request.${notice ? `\n${notice}` : ""}
 `);
   if (agreed) return;
   if (!/^y(es)?$/i.test(await ask("Send this code? [y/N] ", signal))) {

@@ -91,6 +91,23 @@ describe("from import to a verified fix, through the API", () => {
     expect(await db.fixRequest.findFirst()).toMatchObject({ attempts: [{ model: "fake-model", inputTokens: 100, outputTokens: 50 }] });
   });
 
+  it("asks again when another company would receive the code, and the worker checks it too", async () => {
+    const sent = provider.requests.length;
+    const other = await loadFinding("path-traversal");
+    process.env.AI_MODEL = "gemini-test";
+    try {
+      const refused = await api("POST", `/api/findings/${other.id}/fixes`, {});
+      expect(refused).toMatchObject({ status: 409, body: { error: { code: "ai_consent_required", message: expect.stringContaining("Google Gemini") } } });
+      // The worker of this test still uses the first company, as after a change in .env without a restart.
+      expect((await api("POST", `/api/findings/${other.id}/fixes`, { consent: true })).status).toBe(202);
+      expect((await waitForFix("path-traversal")).fixRequests[0]).toMatchObject({ status: "failed", message: expect.stringContaining("Nothing was sent") });
+      expect(provider.requests).toHaveLength(sent);
+    } finally {
+      delete process.env.AI_MODEL;
+      await db.project.update({ where: { id: projectId }, data: { aiConsentTo: "Anthropic" } });
+    }
+  });
+
   it("does not verify a fix without approval, or with another diff", async () => {
     expect(await api("POST", `/api/fixes/${firstFix.id}/verifications`)).toMatchObject({ status: 409, body: { error: { code: "invalid_status_change" } } });
     expect(await api("POST", `/api/fixes/${firstFix.id}/decisions`, { action: "approve", diffHash: "0".repeat(64) })).toMatchObject({ status: 409, body: { error: { code: "diff_mismatch" } } });

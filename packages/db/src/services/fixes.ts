@@ -1,6 +1,5 @@
 import {
   AbhayError,
-  AI_PROVIDER_NAME,
   assertFixStatusChange,
   DECISION_TARGET,
   type DecisionAction,
@@ -44,7 +43,7 @@ export async function dismissFinding(db: Database, id: string, reason: string): 
 const UNFINISHED: FixStatus[] = ["verifying", "verified", "pr_opened"];
 
 /** Queues an explanation and a fix. The first request of a project needs the user's agreement to send code. */
-export async function requestFix(db: Database, queue: JobQueue, findingId: string, options: { consent: boolean }): Promise<FixRequest> {
+export async function requestFix(db: Database, queue: JobQueue, findingId: string, options: { consent: boolean; provider: string }): Promise<FixRequest> {
   let request: FixRequest;
   try {
     request = await db.$transaction(async (tx) => {
@@ -52,10 +51,10 @@ export async function requestFix(db: Database, queue: JobQueue, findingId: strin
       if (finding.status !== "open") throw new AbhayError("conflict", "The finding was dismissed.");
       // Checked before the agreement, so nothing about packages or secrets is ever sent.
       if (finding.kind !== "code") throw new AbhayError("conflict", "The AI proposes fixes only for problems in the code. Follow the advice in the finding.");
-      if (!project.aiConsentAt || project.aiConsentTo !== AI_PROVIDER_NAME) {
-        if (!options.consent) throw new AbhayError("ai_consent_required", `First agree to send code from this project to ${AI_PROVIDER_NAME}.`);
-        await tx.project.update({ where: { id: project.id }, data: { aiConsentAt: new Date(), aiConsentTo: AI_PROVIDER_NAME } });
-        await audit(tx, project.id, "ai_consent_given", { detail: AI_PROVIDER_NAME });
+      if (!project.aiConsentAt || project.aiConsentTo !== options.provider) {
+        if (!options.consent) throw new AbhayError("ai_consent_required", `First agree to send code from this project to ${options.provider}.`);
+        await tx.project.update({ where: { id: project.id }, data: { aiConsentAt: new Date(), aiConsentTo: options.provider } });
+        await audit(tx, project.id, "ai_consent_given", { detail: options.provider });
       }
       if (await tx.fix.count({ where: { findingId, status: { in: UNFINISHED } } })) {
         throw new AbhayError("conflict", "The current fix is being verified or is already verified.");

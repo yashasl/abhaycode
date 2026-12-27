@@ -1,10 +1,12 @@
+import { AI_PROVIDERS } from "@abhay/core";
 import type { AiProvider, AiRequest, AiResponse } from "../src/provider.ts";
 
 type Reply = string | object | Partial<AiResponse>;
 
 /** For automated tests only. Returns prepared answers and records what it was sent. */
 export class FakeProvider implements AiProvider {
-  readonly name = "Fake provider for tests";
+  /** Takes the place of the usual company, so the agreement of a project is checked as always. */
+  readonly name = AI_PROVIDERS.anthropic.name;
   readonly requests: AiRequest[] = [];
   readonly #reply: (request: AiRequest, count: number) => Reply;
 

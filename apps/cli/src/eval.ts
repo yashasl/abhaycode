@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { generateFix, type GeneratedFix } from "@abhay/ai";
+import { generateFix, type GeneratedFix, providerFromSettings } from "@abhay/ai";
 import { type Finding, type Limits } from "@abhay/core";
 import { REPOSITORY_ROOT } from "@abhay/core/node";
 import { cloneRepository, parseRepositoryUrl } from "@abhay/github";
@@ -8,7 +8,7 @@ import { scanProject } from "@abhay/scanners";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { z } from "zod";
-import { confirmSending, createProvider } from "./ai.ts";
+import { confirmSending } from "./ai.ts";
 import { plain } from "./print.ts";
 
 const corpusSchema = z.array(
@@ -24,7 +24,7 @@ interface Item {
 export async function evaluate(options: { list: boolean; sendCode: boolean; limits: Limits; signal: AbortSignal }): Promise<void> {
   const { limits, signal } = options;
   // Fail before the scans when a setting is missing.
-  const provider = options.list ? undefined : createProvider();
+  const provider = options.list ? undefined : providerFromSettings();
   const corpus = corpusSchema.parse(JSON.parse(await readFile(path.join(REPOSITORY_ROOT, "evals/corpus.json"), "utf8")));
   const temporary = await mkdtemp(path.join(tmpdir(), "abhay-eval-"));
   try {
