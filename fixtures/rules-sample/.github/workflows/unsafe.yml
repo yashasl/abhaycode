@@ -1,0 +1,18 @@
+# Deliberately vulnerable example. GitHub runs only the workflows in the main folder of a repository.
+name: Unsafe
+on:
+  pull_request_target:
+    types: [opened]
+permissions: write-all # expect: workflow-all-permissions
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }} # expect: workflow-untrusted-checkout
+      - uses: example/some-action@main # expect: workflow-action-from-branch
+      - run: echo "${{ github.event.pull_request.title }}" # expect: workflow-script-injection
+      - uses: actions/github-script@v8
+        with:
+          script: console.log("${{ github.head_ref }}") # expect: workflow-script-injection

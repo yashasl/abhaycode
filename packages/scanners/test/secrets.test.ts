@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertGitleaksOutput } from "../src/index.ts";
+import { convertGitleaksOutput, convertHistoryOutput } from "../src/index.ts";
 
 const folder = "/scan/code/project";
 const secret = "example-value-1234567890";
@@ -42,5 +42,21 @@ describe("Gitleaks conversion", () => {
     await expect(convertGitleaksOutput(`[{"Secret": "${secret}"`, { folder, read: async () => "" })).rejects.toThrow(/^The secret scanner returned output that could not be read\.$/);
     await expect(convert([result({ File: "/etc/passwd" })])).rejects.toMatchObject({ code: "scanner_failed" });
     expect((await convert([])).findings).toEqual([]);
+  });
+});
+
+describe("secrets in older versions", () => {
+  const old = (extra: object = {}) => ({ RuleID: "github-pat", StartLine: 4, File: "src/a.js", Secret: secret, Commit: "a".repeat(40), Author: "Someone", Email: "someone@example.com", ...extra });
+
+  it("lists each secret once, without the value or the author", () => {
+    const findings = convertHistoryOutput(JSON.stringify([old(), old({ Commit: "b".repeat(40), File: "b.js" })]), new Set());
+    expect(findings).toMatchObject([{ kind: "secret", title: "Secret in the Git history", severity: "high", file: "src/a.js", startLine: 4 }]);
+    expect(findings[0]?.message).toContain("commit aaaaaaaaaa.");
+    expect(JSON.stringify(findings)).not.toMatch(new RegExp(`${secret}|someone`, "i"));
+  });
+
+  it("leaves out secrets that the newest version still has, and marks unsure ones as low", () => {
+    expect(convertHistoryOutput(JSON.stringify([old()]), new Set([secret]))).toEqual([]);
+    expect(convertHistoryOutput(JSON.stringify([old({ RuleID: "generic-api-key" })]), new Set())[0]?.severity).toBe("low");
   });
 });

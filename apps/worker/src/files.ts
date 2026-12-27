@@ -3,7 +3,7 @@ import path from "node:path";
 import { AbhayError } from "@abhay/core";
 import { REPOSITORY_ROOT } from "@abhay/core/node";
 import type { Project } from "@abhay/db";
-import { cloneRepository, copyLocalProject, parseRepositoryUrl } from "@abhay/github";
+import { cloneRepository, copyLocalProject, type HistoryFolder, parseRepositoryUrl, tryHistory } from "@abhay/github";
 import type { WorkerContext } from "./context.ts";
 
 const SAMPLE_PROJECT = path.join(REPOSITORY_ROOT, "fixtures/express-sample");
@@ -40,4 +40,11 @@ export async function downloadProject(context: WorkerContext, project: Project, 
   } finally {
     await rm(temporary, { recursive: true, force: true });
   }
+}
+
+/** Downloads the Git history next to the project. The caller deletes it after the scan. */
+export async function downloadOldVersions(context: WorkerContext, project: Project, commit: string, signal: AbortSignal): Promise<HistoryFolder> {
+  if (project.kind === "sample") return { warnings: [] };
+  const destination = path.join(projectFolder(context, project.id), `history-${crypto.randomUUID()}`);
+  return tryHistory(parseRepositoryUrl(project.repositoryUrl ?? ""), { destination, commit, maxBytes: context.limits.repositoryBytes, signal });
 }

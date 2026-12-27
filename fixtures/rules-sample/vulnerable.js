@@ -1,5 +1,5 @@
 // One example per rule that the other samples do not cover. Used only by the scanner tests.
-app.post("/login", async (req, res) => {
+app.post("/login", async (req, res) => { // expect: login-without-limit
   const user = await User.findOne(req.body); // expect: nosql-injection
   res.cookie("sid", user.id, { httpOnly: false }); // expect: insecure-cookie
 });

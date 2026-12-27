@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { generateFix, type GeneratedFix, providerFromSettings } from "@abhay/ai";
-import { type Finding, type Limits } from "@abhay/core";
+import { canProposeFix, type Finding, type Limits } from "@abhay/core";
 import { REPOSITORY_ROOT } from "@abhay/core/node";
 import { cloneRepository, parseRepositoryUrl } from "@abhay/github";
 import { scanProject } from "@abhay/scanners";
@@ -37,7 +37,7 @@ export async function evaluate(options: { list: boolean; sendCode: boolean; limi
           await cloneRepository(parseRepositoryUrl(entry.url), { destination: root, maxBytes: limits.repositoryBytes, signal, ...(entry.commit ? { commit: entry.commit } : {}) });
         }
         const { findings } = await scanProject({ root, packages: false, limits, owner: "cli", signal });
-        return findings.filter((f) => f.kind === "code" && !entry.skip.some((prefix) => f.file.startsWith(prefix))).map((finding) => ({ project: entry.name, root, finding }));
+        return findings.filter((f) => canProposeFix(f) && !entry.skip.some((prefix) => f.file.startsWith(prefix))).map((finding) => ({ project: entry.name, root, finding }));
       })
     ).flat();
     items.forEach(({ project, finding }, index) => console.log(plain(`${index + 1}. ${project}  ${finding.file}:${finding.startLine}  ${finding.rule}`)));

@@ -7,6 +7,11 @@ export type Severity = (typeof SEVERITIES)[number];
 export const FINDING_KINDS = ["code", "secret", "package"] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
+/** Workflows and Dockerfiles. The AI does not change them, and the sandbox could not test such a change. */
+export const isSetupFile = (file: string): boolean => /(^|\/)\.github\//.test(file) || /(^|\/)([^/]*\.)?dockerfile(\.[^/]*)?$/i.test(file);
+/** The AI proposes changes only for the project's own code. */
+export const canProposeFix = (finding: { kind: FindingKind; file: string }): boolean => finding.kind === "code" && !isSetupFile(finding.file);
+
 /** One scanner finding in the platform's own format. */
 export interface Finding {
   kind: FindingKind;

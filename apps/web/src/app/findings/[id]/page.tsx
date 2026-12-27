@@ -1,4 +1,4 @@
-import { canChangeFixStatus, DECISION_TARGET, type DecisionAction, DECISION_ACTIONS } from "@abhay/core";
+import { canChangeFixStatus, canProposeFix, DECISION_ACTIONS, DECISION_TARGET, type DecisionAction } from "@abhay/core";
 import Link from "next/link";
 import { getAiProvider } from "#backend/connections.ts";
 import { loadRecord } from "#backend/page-data.ts";
@@ -58,8 +58,8 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
             </div>
           </section>
 
-          {finding.kind !== "code" && <Advice kind={finding.kind} />}
-          {finding.kind === "code" && <section className="panel min-w-0" aria-labelledby="explanation">
+          {!canProposeFix(finding) && <Advice kind={finding.kind} />}
+          {canProposeFix(finding) && <section className="panel min-w-0" aria-labelledby="explanation">
             <h2 id="explanation">Explanation</h2>
             {explanation ? (
               <div className="mt-2 grid gap-3">
