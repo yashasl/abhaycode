@@ -19,7 +19,7 @@ const STEPS = {
 
 const NOTES: Record<keyof typeof STEPS, string> = {
   secret: "The value is hidden in the results, and this finding is not sent to the AI. The downloaded copy of the project still contains the value until you delete the project in Abhay.",
-  package: "The AI does not propose a fix here, because only you can decide when to change a package.",
+  package: "Packages are never sent to the AI. An update can change how your app works, so test it before you use it.",
   code: "The AI does not propose a fix here, because Abhay cannot test changes to workflows and Dockerfiles.",
 };
 

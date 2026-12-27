@@ -2,13 +2,13 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { canCheckNames, createFixDiff, findNewNameProblems, Redactor, writeOverlay } from "@abhay/ai";
-import { AbhayError, type Coverage, type Edit, type Limits, publicErrorMessage, type ScanResult, type VerificationResult } from "@abhay/core";
+import { canCheckNames, createFixDiff, findNewNameProblems, fixScope, Redactor, writeOverlay } from "@abhay/ai";
+import { AbhayError, type Coverage, type Edit, type FindingKind, type Limits, publicErrorMessage, type ScanResult, type VerificationResult } from "@abhay/core";
 import { compareScans } from "./compare.ts";
 import { COVERAGE_FOLDER, measureCoverage } from "./coverage.ts";
 import { DockerSession, ensureImage, NODE_IMAGE, type StepResult, type StopReason } from "./docker.ts";
 import { CHECK_LABELS, type CheckName, planVerification, type SkippedCheck } from "./plan.ts";
-import { REGISTRY_HOST, startProxy } from "./proxy.ts";
+import { npmOptions, REGISTRY_HOST, startProxy } from "./proxy.ts";
 
 export interface CheckOutcome {
   name: CheckName;
@@ -32,7 +32,7 @@ export interface VerificationReport {
 export interface VerifyOptions {
   /** Unchanged project files at the scanned commit. */
   root: string;
-  finding: { rule: string; file: string; matchHash: string };
+  finding: { kind?: FindingKind; rule: string; file: string; matchHash: string };
   edits: readonly Edit[];
   /** Hash of the diff that the developer approved. */
   approvedDiffHash: string;
@@ -72,7 +72,8 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
   const { root, limits, finding } = options;
 
   // The diff is created again from the original files and must be the one that was approved.
-  const fix = await createFixDiff(root, options.edits, [finding.file]);
+  const fix = await createFixDiff(root, options.edits, ...fixScope(finding));
+  const updatesPackages = finding.kind === "package";
   if (fix.diffHash !== options.approvedDiffHash) {
     throw new AbhayError("diff_mismatch", "The diff is not the one that was approved, so nothing was run.");
   }
@@ -133,33 +134,31 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
       await session.watchDisk([original, fixed]);
 
       const proxy = await startProxy(session, REGISTRY_HOST);
-      const cache = "/home/node/.npm";
-      const install = await runCheck(
-        "install",
-        "original",
-        session.runStep({
-          image: NODE_IMAGE,
-          command: [
-            "sh", "-c", 'npm ci "$@"; code=$?; rm -rf /home/node/.npm; exit $code', "sh",
-            // Options here win over the project's own .npmrc file.
-            "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier", "--no-progress",
-            `--registry=https://${REGISTRY_HOST}/`, `--https-proxy=${proxy.url}`, `--proxy=${proxy.url}`, "--noproxy=",
-            `--cache=${cache}`, "--logs-max=0",
-          ],
-          volumes: [{ name: original, path: "/home/node" }],
-          workdir: WORKSPACE,
-          env: { HTTPS_PROXY: proxy.url, https_proxy: proxy.url },
-          network: proxy.network,
-          timeoutMs: remaining(),
-        }),
-      );
+      const installPackages = (code: CheckOutcome["code"]) =>
+        runCheck(
+          "install",
+          code,
+          session.runStep({
+            image: NODE_IMAGE,
+            command: ["sh", "-c", 'npm ci "$@"; code=$?; rm -rf /home/node/.npm; exit $code', "sh", ...npmOptions(proxy.url)],
+            volumes: [{ name: code === "original" ? original : fixed, path: "/home/node" }],
+            workdir: WORKSPACE,
+            env: { HTTPS_PROXY: proxy.url, https_proxy: proxy.url },
+            network: proxy.network,
+            timeoutMs: remaining(),
+          }),
+        );
+      const install = await installPackages("original");
       if (install.result === "failed") throw new Stop("inconclusive", "The packages could not be installed. Only packages from the npm registry are allowed, and install scripts are off.");
 
       // Copy before any project code runs, so the original code cannot tamper with the fixed copy.
-      await session.copyVolume(original, fixed);
+      // Other packages have to be installed again, so then the fixed copy starts from the plain files.
+      if (updatesPackages) await session.copyIn(fixed, root, "project");
+      else await session.copyVolume(original, fixed);
       const applied = performance.now();
       await session.copyIn(fixed, overlay, "project");
       await record({ name: "apply", code: "fixed", result: "passed", durationMs: Math.round(performance.now() - applied), log: `Approved diff ${fix.diffHash} applied.` });
+      if (updatesPackages && (await installPackages("fixed")).result === "failed") throw new Stop("failed", "The packages can no longer be installed after the update.");
 
       for (const code of ["original", "fixed"] as const) {
         for (const { name, command } of plan.checks) {
@@ -181,7 +180,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
               ? new Stop("inconclusive", `${CHECK_LABELS[name]} already fails on the original code, so the fix cannot be judged.`)
               : new Stop("failed", `${CHECK_LABELS[name]} passes on the original code but fails with the fix.`);
           }
-          if (name === "tests" && code === "fixed" && !noTests) {
+          if (name === "tests" && code === "fixed" && !noTests && !updatesPackages) {
             coverage = await measureCoverage(session, { volume: fixed, workspace: WORKSPACE, files: fix.files, directTests: plan.directTests ?? false, timeoutMs: remaining() });
           }
         }

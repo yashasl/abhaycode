@@ -1,6 +1,6 @@
 # Abhay
 
-Abhay (अभय, Sanskrit for "fearless") scans a JavaScript, TypeScript or Python project for security problems in its code, secrets left in its files and npm or Python packages with known problems. It explains problems in the code in plain language and proposes fixes. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
+Abhay (अभय, Sanskrit for "fearless") scans a JavaScript, TypeScript or Python project for security problems in its code, secrets left in its files and npm or Python packages with known problems. For GitHub projects, it also looks for secrets in older commits. It explains problems in the code in plain language and proposes fixes, and it can prepare updates of npm packages. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
 
 **Abhay never changes, merges or deploys code silently, and it never claims that a project is secure.**
 
@@ -77,6 +77,7 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 - GitHub workflows and Dockerfiles are checked for a few common mistakes. The AI does not change them.
 - "Login without a limit" is only a hint: the limit can be in another file.
 - The AI proposes fixes only for problems in the code, not for packages or secrets.
+- Package updates are prepared by npm in the web app, not on the command line. They need a `package-lock.json` or `npm-shrinkwrap.json` in the main folder, and a version that fixes every known problem of the package.
 - Verification supports npm projects with a `package-lock.json`. Changes to Python code are not tested, so their result is always inconclusive. Projects that need install scripts, a database or the internet to build or test can give an inconclusive result.
 - Abhay says whether the tests ran the changed lines. This is a hint: project code can influence it, and with tools such as Vitest it is often unknown. A line that ran is not always a line that was checked.
 - The check for missing names reads one file at a time and covers JavaScript and TypeScript only.

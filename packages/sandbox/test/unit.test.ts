@@ -25,6 +25,14 @@ describe("comparing scans", () => {
   });
 });
 
+describe("comparing scans by different scanners", () => {
+  it("does not count a scanner that could not run as a fix", () => {
+    const scan = (scannerVersion: string, findings: Finding[] = []): ScanResult => ({ scannerVersion, rulesVersion: "r", findings, unparsedFiles: [], filesScanned: 1, warnings: [] });
+    const finding = { rule: "vulnerable-package", file: "package-lock.json", matchHash: "m" } as Finding;
+    expect(compareScans(scan("Semgrep, OSV", [finding]), scan("Semgrep"), finding)).toMatchObject({ result: "inconclusive" });
+  });
+});
+
 describe("planning checks", () => {
   let root: string;
   beforeEach(async () => { root = await mkdtemp(path.join(tmpdir(), "abhay-plan-")); });

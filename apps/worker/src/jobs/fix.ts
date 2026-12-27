@@ -1,5 +1,6 @@
+import { proposePackageUpdate } from "@abhay/sandbox";
 import { type AiAttempt, generateFix } from "@abhay/ai";
-import { AbhayError, editSchema, publicErrorMessage } from "@abhay/core";
+import { AbhayError, editSchema, packageUpdate, publicErrorMessage } from "@abhay/core";
 import { completeFixRequest, failFixRequest, type Prisma } from "@abhay/db";
 import { z } from "zod";
 import type { ActiveJobs, WorkerContext } from "../context.ts";
@@ -11,8 +12,27 @@ export async function runFix(context: WorkerContext, active: ActiveJobs, id: str
   if (!request || request.status === "completed" || request.status === "failed") return;
   const { finding } = request;
   const { project } = finding.scan;
+  if (project.deletingAt) return;
+
+  const update = packageUpdate(finding);
+  if (update) {
+    // npm prepares updates of packages. Nothing goes to the AI.
+    await active.run(project.id, async (signal) => {
+      try {
+        await db.fixRequest.update({ where: { id }, data: { status: "running" } });
+        const { root } = await downloadProject(context, project, signal, finding.scan.commit ?? undefined);
+        const result = await proposePackageUpdate({ root, finding: { kind: "package", file: finding.file }, update, limits: context.limits, owner: context.owner, project: project.id, signal });
+        await completeFixRequest(db, id, { ...result, model: "npm", promptVersion: "none", attempts: [] });
+      } catch (error) {
+        if (signal.aborted) return;
+        await failFixRequest(db, id, publicErrorMessage(error));
+        throw error;
+      }
+    });
+    return;
+  }
   // Nothing is sent without the user's agreement.
-  if (project.deletingAt || !project.aiConsentAt) return;
+  if (finding.kind !== "code" || !project.aiConsentAt) return;
 
   await active.run(project.id, async (signal) => {
     const attempts = z.array(z.custom<AiAttempt>()).parse(request.attempts);

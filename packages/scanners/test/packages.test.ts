@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { compareVersions, convertOsvOutput, findLockfiles, findPackageLine, findPythonPackageLine, findUnpinned } from "../src/index.ts";
+import { compareVersions, packageUpdate } from "@abhay/core";
+import { convertOsvOutput, findLockfiles, findPackageLine, findPythonPackageLine, findUnpinned } from "../src/index.ts";
 
 const folder = "/scan/code/project";
 const lock = ["{", '  "packages": {', '    "node_modules/demo-extra": {', '      "version": "1.2.0"', "    },", '    "node_modules/demo": {', '      "version": "1.2.0"', "    }", "  }", "}"].join("\n");
@@ -24,6 +25,9 @@ describe("OSV-Scanner conversion", () => {
     expect(findings).toHaveLength(1);
     expect(findings[0]).toMatchObject({ kind: "package", rule: "vulnerable-package", title: "Vulnerable package: demo 1.2.0", severity: "critical", file: "package-lock.json", startLine: 6 });
     expect(findings[0]?.message).toContain("Update it to version 1.3.0 or later.");
+    expect(findings[0] && packageUpdate(findings[0])).toEqual({ name: "demo", version: "1.2.0", target: "1.3.0" });
+    expect(findings[0] && packageUpdate({ ...findings[0], file: "web/package-lock.json" })).toBeUndefined();
+    expect(findings[0] && packageUpdate({ ...findings[0], title: "Vulnerable package: --global 1.2.0" })).toBeUndefined();
     expect(findings[0]?.message.indexOf("GHSA-2")).toBeLessThan(findings[0]?.message.indexOf("GHSA-1") ?? 0);
   });
 
@@ -31,6 +35,7 @@ describe("OSV-Scanner conversion", () => {
     const [finding] = await convert([problem("GHSA-3", [{ introduced: "0" }], { database_specific: { severity: "MODERATE" } })]);
     expect(finding).toMatchObject({ severity: "medium" });
     expect(finding?.message).toContain("No fixed version is known for GHSA-3");
+    expect(finding && packageUpdate(finding)).toBeUndefined();
   });
 
   it("treats malicious packages as critical", async () => {

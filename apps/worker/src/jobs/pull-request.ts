@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import path from "node:path";
-import { createFixDiff } from "@abhay/ai";
+import { createFixDiff, fixScope } from "@abhay/ai";
 import { AbhayError, type Coverage, COVERAGE, editSchema, publicErrorMessage } from "@abhay/core";
 import { completePullRequest, failPullRequest, hasValidApproval } from "@abhay/db";
 import { openPullRequest, parseRepositoryUrl } from "@abhay/github";
@@ -44,7 +44,7 @@ export async function runPullRequest(context: WorkerContext, active: ActiveJobs,
       }
       await db.pullRequest.update({ where: { id }, data: { status: "running" } });
       const { root } = await downloadProject(context, project, signal, fix.baseCommit);
-      const { diffHash, files } = await createFixDiff(root, z.array(editSchema).parse(fix.edits), [fix.finding.file]);
+      const { diffHash, files } = await createFixDiff(root, z.array(editSchema).parse(fix.edits), ...fixScope(fix.finding));
       if (diffHash !== fix.diffHash) throw new AbhayError("diff_mismatch", "The diff is not the one that was approved.");
 
       const names = files.map((file) => file.path);
@@ -59,7 +59,7 @@ export async function runPullRequest(context: WorkerContext, active: ActiveJobs,
         body: [
           `This changes ${names.map((name) => `\`${name}\``).join(", ")}.`,
           `It is based on commit ${fix.baseCommit}. A person reviewed and approved the change before it was opened.`,
-          `Checks that passed in an isolated environment: ${passed.join(", ") || "none"}.${verification.noTests ? " No tests were found." : passed.includes("tests") ? PULL_REQUEST_COVERAGE[coverageSchema.parse(verification.coverage)] : ""}`,
+          `Checks that passed in an isolated environment: ${passed.join(", ") || "none"}.${verification.noTests ? " No tests were found." : passed.includes("tests") && fix.finding.kind !== "package" ? PULL_REQUEST_COVERAGE[coverageSchema.parse(verification.coverage)] : ""}`,
           "Please review it before you merge it.",
         ].join("\n\n"),
         files: await Promise.all(files.map(async (file) => ({ ...file, executable: ((await stat(path.join(root, file.path))).mode & 0o111) !== 0 }))),

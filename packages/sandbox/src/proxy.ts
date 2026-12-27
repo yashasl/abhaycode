@@ -28,3 +28,10 @@ export async function startProxy(session: DockerSession, host: string): Promise<
   await session.connect(network, container);
   return { network, url: `http://${container}:${PORT}` };
 }
+
+/** Options for npm. They win over the project's own .npmrc file. */
+export const npmOptions = (proxyUrl: string): string[] => [
+  "--ignore-scripts", "--no-audit", "--no-fund", "--no-update-notifier", "--no-progress",
+  `--registry=https://${REGISTRY_HOST}/`, `--https-proxy=${proxyUrl}`, `--proxy=${proxyUrl}`, "--noproxy=",
+  "--cache=/home/node/.npm", "--logs-max=0",
+];

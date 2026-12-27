@@ -1,4 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
+import pg from "pg";
+import { testDatabaseUrl } from "../support/database.ts";
 
 /** Any browser error, including one from the security policy, fails the test. */
 function collectErrors(page: Page): string[] {
@@ -74,6 +76,31 @@ test("shows a failed check with its log and a dismissed finding", async ({ page 
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByText("You dismissed this finding")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("prepares a package update without AI and explains when there is none", async ({ page }) => {
+  const errors = collectErrors(page);
+  // The sample has no vulnerable package, so the finding is made here. npm really runs.
+  const client = new pg.Client({ connectionString: testDatabaseUrl("abhay_test_e2e") });
+  await client.connect();
+  const id = crypto.randomUUID();
+  try {
+    await client.query(
+      `INSERT INTO "Finding" ("id", "scanId", "kind", "rule", "title", "severity", "message", "file", "startLine", "endLine", "fingerprint", "matchHash", "snippet", "snippetStart")
+       SELECT $1, "id", 'package', 'vulnerable-package', 'Vulnerable package: express 5.3.0', 'low', 'Update it to version 999.0.0 or later.', 'package-lock.json', 1, 1, 'e2e', 'e2e', '{', 1 FROM "Scan" WHERE "status" = 'completed' ORDER BY "createdAt" LIMIT 1`,
+      [id],
+    );
+    await page.goto(`/findings/${id}`);
+    await expect(page.getByText("No AI is used.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Explain and propose a fix" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Prepare the update" }).click();
+    await expect(page.getByText("No update found")).toBeVisible();
+    await expect(page.getByText("npm could not update express to version 999.0.0 or later")).toBeVisible();
+    expect(errors).toEqual([]);
+  } finally {
+    await client.query('DELETE FROM "Finding" WHERE "id" = $1', [id]);
+    await client.end();
+  }
 });
 
 test("explains wrong input", async ({ page }) => {

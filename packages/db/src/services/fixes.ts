@@ -7,6 +7,7 @@ import {
   type Edit,
   type FixStatus,
   LOCAL_USER,
+  packageUpdate,
   statusesThatCanBecome,
 } from "@abhay/core";
 import { type Database, isDuplicate, type Transaction } from "../client.ts";
@@ -51,8 +52,9 @@ export async function requestFix(db: Database, queue: JobQueue, findingId: strin
       const { finding, project } = await findingWithProject(tx, findingId);
       if (finding.status !== "open") throw new AbhayError("conflict", "The finding was dismissed.");
       // Checked before the agreement, so nothing about packages or secrets is ever sent.
-      if (!canProposeFix(finding)) throw new AbhayError("conflict", "The AI proposes fixes only for problems in the code. Follow the advice in the finding.");
-      if (!project.aiConsentAt || project.aiConsentTo !== options.provider) {
+      const update = packageUpdate(finding);
+      if (!canProposeFix(finding) && !update) throw new AbhayError("conflict", "The AI proposes fixes only for problems in the code. Follow the advice in the finding.");
+      if (!update && (!project.aiConsentAt || project.aiConsentTo !== options.provider)) {
         if (!options.consent) throw new AbhayError("ai_consent_required", `First agree to send code from this project to ${options.provider}.`);
         await tx.project.update({ where: { id: project.id }, data: { aiConsentAt: new Date(), aiConsentTo: options.provider } });
         await audit(tx, project.id, "ai_consent_given", { detail: options.provider });
@@ -150,6 +152,7 @@ export async function decideFix(
         throw new AbhayError("diff_mismatch", "The fix is not the one you were shown. Reload the page and review it again.");
       }
       if (finding.status !== "open") throw new AbhayError("conflict", "The finding was dismissed.");
+      if (action === "request_changes" && finding.kind === "package") throw new AbhayError("conflict", "npm prepared this update, so you can only approve or reject it.");
       await changeFixStatus(tx, fixId, DECISION_TARGET[action]);
       await tx.decision.create({ data: { fixId, action, comment: comment ?? null, diffHash: fix.diffHash, baseCommit: fix.baseCommit, person: LOCAL_USER } });
       await audit(tx, project.id, `fix_${action}`, { detail: comment ? `Revision ${fix.revision}: ${comment}` : `Revision ${fix.revision}`, related: { type: "fix", id: fixId } });
