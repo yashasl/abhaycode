@@ -277,16 +277,26 @@ export class DockerSession {
   }
 }
 
+const CLEANUP_PAUSES_MS = [500, 2_000, 5_000, 10_000, 20_000];
+
+/** On a busy computer, Docker can need a moment before it lets go of a volume. So this tries again before it gives up. */
 async function removeByFilter(filter: string): Promise<void> {
   const ids = async (args: string[]) => (await dockerOk([...args, "--quiet", "--filter", filter])).split("\n").filter(Boolean);
-  const containers = await ids(["ps", "--all"]);
-  if (containers.length > 0) await docker(["rm", "--force", "--volumes", ...containers]);
-  const networks = await ids(["network", "ls"]);
-  if (networks.length > 0) await docker(["network", "rm", ...networks]);
-  const volumes = await ids(["volume", "ls"]);
-  if (volumes.length > 0) await docker(["volume", "rm", "--force", ...volumes]);
-  const left = [...(await ids(["ps", "--all"])), ...(await ids(["network", "ls"])), ...(await ids(["volume", "ls"]))];
-  if (left.length > 0) throw new AbhayError("sandbox_failed", "Some sandbox containers or volumes could not be removed.");
+  const removeOnce = async (): Promise<number> => {
+    const containers = await ids(["ps", "--all"]);
+    if (containers.length > 0) await docker(["rm", "--force", "--volumes", ...containers]);
+    const networks = await ids(["network", "ls"]);
+    if (networks.length > 0) await docker(["network", "rm", ...networks]);
+    const volumes = await ids(["volume", "ls"]);
+    if (volumes.length > 0) await docker(["volume", "rm", "--force", ...volumes]);
+    return [...(await ids(["ps", "--all"])), ...(await ids(["network", "ls"])), ...(await ids(["volume", "ls"]))].length;
+  };
+  for (const pause of CLEANUP_PAUSES_MS) {
+    // When Docker itself does not answer, the last try below reports it.
+    if ((await removeOnce().catch(() => 1)) === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+  if ((await removeOnce()) > 0) throw new AbhayError("sandbox_failed", "Some sandbox containers or volumes could not be removed.");
 }
 
 /** Removes everything that belongs to one project. */
