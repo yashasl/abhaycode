@@ -74,3 +74,53 @@ rules:
     pattern-either:
       - pattern: "$J.verify(..., {..., algorithms: [..., \"none\", ...], ...}, ...)"
       - pattern: "$J.sign(..., {..., algorithm: \"none\", ...}, ...)"
+
+  - id: jwt-decode-unverified
+    mode: taint
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: A token from the request is decoded without checking its signature. Someone can change its claims. Use jwt.verify with an allowed algorithm.
+    metadata: { title: JWT read without verification, level: high, cwe: CWE-347 }
+    pattern-sources:
+      - pattern: req.body
+      - pattern: req.query
+      - pattern: req.headers
+      - pattern: request.body
+      - pattern: request.query
+      - pattern: request.headers
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: jwt.decode($TOKEN, ...)
+              - pattern: jsonwebtoken.decode($TOKEN, ...)
+          - focus-metavariable: $TOKEN
+
+  - id: secret-constant-time-comparison
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This compares a secret with ===, which can leak information through timing. Compare equal-length buffers with crypto.timingSafeEqual instead.
+    metadata: { title: Secret compared without constant time, level: medium, cwe: CWE-208 }
+    pattern-either:
+      - patterns:
+          - pattern-either:
+              - pattern: $SECRET === $OTHER
+              - pattern: $SECRET !== $OTHER
+          - metavariable-regex: { metavariable: $SECRET, regex: '(?i)^.*(secret|token|key|signature|digest|hash|hmac).*$' }
+      - patterns:
+          - pattern-either:
+              - pattern: $OTHER === $SECRET
+              - pattern: $OTHER !== $SECRET
+          - metavariable-regex: { metavariable: $SECRET, regex: '(?i)^.*(secret|token|key|signature|digest|hash|hmac).*$' }
+
+  - id: weak-bcrypt-rounds
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This bcrypt call uses fewer than 10 rounds, making password guesses cheaper. Use at least 10 rounds or a current recommended cost.
+    metadata: { title: Too few bcrypt rounds, level: medium, cwe: CWE-916 }
+    patterns:
+      - pattern-either:
+          - pattern: bcrypt.hash($PASSWORD, $ROUNDS, ...)
+          - pattern: bcrypt.hashSync($PASSWORD, $ROUNDS, ...)
+          - pattern: bcryptjs.hash($PASSWORD, $ROUNDS, ...)
+          - pattern: bcryptjs.hashSync($PASSWORD, $ROUNDS, ...)
+      - metavariable-regex: { metavariable: $ROUNDS, regex: '^[0-9]$' }

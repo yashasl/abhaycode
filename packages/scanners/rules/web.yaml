@@ -50,6 +50,28 @@ rules:
           - metavariable-regex: { metavariable: $HTML, regex: '(?i)^(html|page|markup|output)$' }
           - focus-metavariable: $HTML
 
+  - id: reflected-xss-direct
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: Text from the request is sent straight back in a web page. Someone can make a link that runs a script in another person's browser. Escape the value or use a template that does.
+    metadata: { title: Direct reflected cross-site scripting, level: high, cwe: CWE-79 }
+    pattern-either:
+      - pattern: $RES.send(req.query.$FIELD)
+      - pattern: $RES.send(req.params.$FIELD)
+      - pattern: $RES.send(req.body.$FIELD)
+      - pattern: $RES.send(request.query.$FIELD)
+      - pattern: $RES.send(request.params.$FIELD)
+      - pattern: $RES.send(request.body.$FIELD)
+      - pattern: $RES.send(_req.query.$FIELD)
+      - pattern: $RES.send(_req.params.$FIELD)
+      - pattern: $RES.send(_req.body.$FIELD)
+      - pattern: $RES.write(req.query.$FIELD)
+      - pattern: $RES.write(req.params.$FIELD)
+      - pattern: $RES.write(req.body.$FIELD)
+      - pattern: $RES.end(req.query.$FIELD)
+      - pattern: $RES.end(req.params.$FIELD)
+      - pattern: $RES.end(req.body.$FIELD)
+
   - id: open-redirect
     mode: taint
     languages: [javascript, typescript]
@@ -65,24 +87,36 @@ rules:
           - focus-metavariable: $URL
 
   - id: dangerous-inner-html
+    mode: taint
     languages: [javascript, typescript]
     severity: WARNING
-    message: This inserts text into the page as HTML. If the text can come from a user, it can run a script. Use plain text, or clean the HTML first.
+    message: Untrusted text is inserted into the page as HTML. It can run a script in the visitor's browser. Use plain text, or clean it with DOMPurify.
     metadata: { title: HTML inserted without cleaning, level: medium, cwe: CWE-79 }
-    pattern-either:
+    pattern-sources:
       - patterns:
-          - pattern: "<$EL ... dangerouslySetInnerHTML={{__html: $X}} ... />"
-          - pattern-not: "<$EL ... dangerouslySetInnerHTML={{__html: \"...\"}} ... />"
-          - pattern-not: "<$EL ... dangerouslySetInnerHTML={{__html: DOMPurify.sanitize(...)}} ... />"
+          - pattern-either:
+              - pattern: $REQ.query
+              - pattern: $REQ.params
+              - pattern: $REQ.body
+              - pattern: $REQ.headers
+              - pattern: $REQ.cookies
+          - metavariable-regex: { metavariable: $REQ, regex: '^(req|request|_req)$' }
+      - pattern: window.location.hash
+      - pattern: window.location.search
+      - pattern: location.hash
+      - pattern: location.search
+    pattern-sanitizers:
+      - pattern: DOMPurify.sanitize(...)
+    pattern-sinks:
       - patterns:
           - pattern-either:
               - pattern: $EL.innerHTML = $X
               - pattern: $EL.outerHTML = $X
               - pattern: document.write($X)
-          - pattern-not: $EL.innerHTML = "..."
-          - pattern-not: $EL.outerHTML = "..."
-          - pattern-not: document.write("...")
-          - pattern-not: $EL.innerHTML = DOMPurify.sanitize(...)
+          - focus-metavariable: $X
+      - patterns:
+          - pattern: "<$EL ... dangerouslySetInnerHTML={{__html: $X}} ... />"
+          - focus-metavariable: $X
 
   - id: insecure-cookie
     languages: [javascript, typescript]
@@ -94,6 +128,46 @@ rules:
       - pattern: "$RES.cookie($N, $V, {..., secure: false, ...})"
       - pattern: "session({..., cookie: {..., httpOnly: false, ...}, ...})"
       - pattern: "session({..., cookie: {..., secure: false, ...}, ...})"
+
+  - id: unsafe-multer-upload
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This upload handler has no size limit or file type check. Someone may upload oversized or dangerous files. Set limits and a fileFilter.
+    metadata: { title: Unsafe file upload, level: high, cwe: CWE-434 }
+    pattern-either:
+      - patterns:
+          - pattern: multer({...})
+          - pattern-not: "multer({... , limits: $LIMITS, ...})"
+      - patterns:
+          - pattern: multer({...})
+          - pattern-not: "multer({... , fileFilter: $FILTER, ...})"
+
+  - id: error-stack-exposed
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This sends an internal error stack to a visitor. It may expose secrets and server details. Send a general error message and keep the details in server logs.
+    metadata: { title: Error details exposed, level: medium, cwe: CWE-209 }
+    patterns:
+      - pattern-either:
+          - pattern: $RES.send($ERR.stack)
+          - pattern: $RES.end($ERR.stack)
+      - metavariable-regex: { metavariable: $ERR, regex: '^(err|error|e)$' }
+
+  - id: postmessage-wildcard-origin
+    languages: [javascript, typescript]
+    severity: WARNING
+    message: This sends a message to any website. Another site may receive private data. Set the exact trusted origin instead of "*".
+    metadata: { title: postMessage to any site, level: medium, cwe: CWE-346 }
+    pattern: $TARGET.postMessage($DATA, "*")
+
+  - id: xml-external-entities
+    languages: [javascript, typescript]
+    severity: ERROR
+    message: This XML parser expands external entities, which may let someone read local files or reach internal services. Turn off entity substitution and use safe parser settings.
+    metadata: { title: XML external entities, level: high, cwe: CWE-611 }
+    pattern-either:
+      - pattern: "libxmljs.parseXml($XML, {..., noent: true, ...})"
+      - pattern: "libxmljs.parseXmlString($XML, {..., noent: true, ...})"
 
   - id: cors-any-origin-with-credentials
     languages: [javascript, typescript]
