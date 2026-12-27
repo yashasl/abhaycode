@@ -212,6 +212,8 @@ model Verification {
   result    VerificationResult?
   reason    String?
   noTests   Boolean             @default(false)
+  /// Whether the tests ran the changed lines: "all", "some", "none" or "unknown".
+  coverage  String              @default("unknown")
   notRun    Json                @default("[]")
   createdAt DateTime            @default(now())
   startedAt DateTime?

@@ -1,4 +1,4 @@
-import { VERIFIED_NOTICE } from "@abhay/core";
+import { COVERAGE, COVERAGE_TEXT, VERIFIED_NOTICE } from "@abhay/core";
 import Link from "next/link";
 import { z } from "zod";
 import { loadRecord } from "#backend/page-data.ts";
@@ -9,8 +9,9 @@ import { formatDuration, formatTime, type Tone, VERIFICATION_RESULT } from "#fro
 
 export const metadata = { title: "Check results" };
 
-const LABELS: Record<string, string> = { install: "Install packages", apply: "Apply the change", build: "Build", typecheck: "Type check", tests: "Tests", rescan: "Security rescan" };
+const LABELS: Record<string, string> = { names: "Missing names", install: "Install packages", apply: "Apply the change", build: "Build", typecheck: "Type check", tests: "Tests", rescan: "Security rescan" };
 const RESULTS: Record<string, { label: string; tone: Tone }> = { passed: { label: "Passed", tone: "good" }, failed: { label: "Failed", tone: "critical" }, stopped: { label: "Stopped", tone: "medium" } };
+const coverageSchema = z.enum(COVERAGE).catch("unknown");
 const notRunSchema = z.array(z.object({ name: z.string(), reason: z.string() }));
 
 export default async function VerificationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -18,6 +19,8 @@ export default async function VerificationPage({ params }: { params: Promise<{ i
   const { finding } = verification.fix;
   const notRun = notRunSchema.parse(verification.notRun);
   const { result } = verification;
+  const coverage = coverageSchema.parse(verification.coverage);
+  const tested = !verification.noTests && verification.checks.some((check) => check.name === "tests" && check.code === "fixed" && check.result === "passed");
   return (
     <>
       <PageHeader
@@ -34,6 +37,7 @@ export default async function VerificationPage({ params }: { params: Promise<{ i
           <Notice tone={VERIFICATION_RESULT[result].tone} title={`Result: ${VERIFICATION_RESULT[result].label}`}>
             <p>{verification.reason}</p>
             {verification.noTests && <p className="mt-2 font-semibold">No tests found. Whether the project still works as before was not tested.</p>}
+            {tested && <p className={coverage === "all" ? "mt-2" : "mt-2 font-semibold"}>{COVERAGE_TEXT[coverage]}</p>}
             {result === "verified" && <p className="mt-2">{VERIFIED_NOTICE}</p>}
             <p className="mt-2"><Link href={`/findings/${finding.id}`}>{result === "verified" ? "Back to the finding" : "Back to the finding to choose the next step"}</Link></p>
           </Notice>

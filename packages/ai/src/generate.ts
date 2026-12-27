@@ -2,6 +2,7 @@ import { AbhayError, type Edit, type Finding, showHiddenCharacters } from "@abha
 import { readProjectFile } from "@abhay/core/node";
 import { type Answer, answerSchema, cleanExplanation } from "./answer.ts";
 import { createFixDiff, type FixDiff } from "./edits.ts";
+import { findNewNameProblems } from "./names.ts";
 import { buildUserPrompt, languageOf, PROMPT_VERSION, type PromptInput, systemPrompt } from "./prompt.ts";
 import type { AiProvider } from "./provider.ts";
 import { isSecretFile, Redactor } from "./redact.ts";
@@ -97,6 +98,8 @@ export async function generateFix(options: GenerateOptions): Promise<GeneratedFi
         return { ...edit, find: redactor.restore(edit.find) };
       });
       const fix = await createFixDiff(root, edits, [finding.file]);
+      const broken = fix.files.flatMap((file) => findNewNameProblems(file.path, file.before, file.after));
+      if (broken.length > 0) throw new AbhayError("ai_answer_refused", `The new code would not run: ${broken.slice(0, 5).join("; ")}. Add the missing import or declaration as an edit of its own.`);
       return result({ proposal: { ...fix, edits, reason: showHiddenCharacters(answer.changeReason) || "The AI gave no reason." } });
     } catch (error) {
       if (!(error instanceof AbhayError) || error.code !== "ai_answer_refused") throw error;

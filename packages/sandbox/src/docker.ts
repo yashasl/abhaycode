@@ -78,6 +78,7 @@ export class DockerSession {
   readonly #background: Promise<unknown>[] = [];
   #counter = 0;
   #diskExceeded = false;
+  #watchesDisk = false;
 
   constructor(options: { owner: string; project?: string; limits: Limits; signal?: AbortSignal }) {
     this.#labels = ["--label", `${LABEL}=${options.owner}`, "--label", `abhay.session=${this.id}`];
@@ -176,7 +177,11 @@ export class DockerSession {
       settled = true;
       if (!stopped) {
         const oom = await docker(["inspect", "--format", "{{.State.OOMKilled}}", name]);
-        if (oom.stdout.trim() === "true") stopped = "memory";
+        if (oom.stdout.trim() === "true") {
+          // Data that waits to be written also uses memory, so a full disk can look like full memory. The disk is measured every second.
+          for (let wait = 0; wait < 25 && this.#watchesDisk && !this.#diskExceeded; wait += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+          stopped = this.#diskExceeded ? "disk" : "memory";
+        }
       }
       // 125 means that Docker itself failed, for example because an image is missing.
       if (result.code === 125 && !stopped) {
@@ -218,6 +223,7 @@ export class DockerSession {
       // Project code can make folders unreadable to its own user. This lets the size check read them anyway.
       trustedRoot: { capability: "DAC_READ_SEARCH" },
     });
+    this.#watchesDisk = true;
     this.#background.push(
       docker(["wait", name], this.#limits.verificationMs * 2).then((result) => {
         if (result.stdout.trim() === "42") this.#diskExceeded = true;

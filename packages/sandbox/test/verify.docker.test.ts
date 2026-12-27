@@ -16,10 +16,10 @@ describe.concurrent("verification", () => {
     expect(report.reason).toContain("Every check that could run passed");
     expect(report.result).toBe("verified");
     expect(report.checks.map((c) => `${c.name} ${c.code} ${c.result}`).sort()).toEqual([
-      "apply fixed passed", "install original passed", "rescan fixed passed", "tests fixed passed", "tests original passed",
+      "apply fixed passed", "install original passed", "names fixed passed", "rescan fixed passed", "tests fixed passed", "tests original passed",
     ]);
     expect(report.notRun.map((c) => c.name).sort()).toEqual(["build", "typecheck"]);
-    expect(report.noTests).toBe(false);
+    expect(report).toMatchObject({ noTests: false, coverage: "all" });
   });
 
   it("verifies a TypeScript project with build and type check", async () => {
@@ -28,7 +28,7 @@ describe.concurrent("verification", () => {
       { file: "src/session.ts", find: "Math.random().toString(36).slice(2)", replace: "randomUUID()" },
     ], { owner });
     expect(report).toMatchObject({ result: "verified", notRun: [] });
-    expect(report.checks).toHaveLength(9);
+    expect(report.checks).toHaveLength(10);
   });
 
   it("is inconclusive for Python code, but still scans the change again", async () => {
@@ -38,6 +38,24 @@ describe.concurrent("verification", () => {
     expect(report.result).toBe("inconclusive");
     expect(report.reason).toContain("Python code cannot be tested");
     expect(report.checks.map((c) => `${c.name} ${c.result}`)).toEqual(["rescan passed"]);
+  });
+
+  it("fails a change that uses something it never imported, before any project code runs", async () => {
+    const report = await verifyFixture("express-sample", "sql-injection", [{ file: "src/users.js", find: "db.prepare(sql).all()", replace: "db.prepare(clean(sql)).all()" }], { owner });
+    expect(report).toMatchObject({ result: "failed" });
+    expect(report.reason).toContain('"clean" is used but never declared or imported');
+    expect(report.checks.map((c) => c.name)).not.toContain("install");
+  });
+
+  it("says when no test runs the changed lines", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "abhay-test-"));
+    try {
+      await cp(path.join(FIXTURES, "express-sample"), root, { recursive: true });
+      await writeFile(path.join(root, "test/app.test.js"), 'import test from "node:test";\nimport "../src/app.js";\ntest("loads", () => {});\n');
+      expect(await verifyFixture("", "sql-injection", sqlFix, { owner, root })).toMatchObject({ result: "verified", noTests: false, coverage: "none" });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it("fails a fix that breaks a test", async () => {

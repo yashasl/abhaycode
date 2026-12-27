@@ -63,7 +63,7 @@ describe("from import to a verified fix, through the API", () => {
     const added = await api("POST", "/api/projects", { sample: true });
     expect(added.status).toBe(201);
     projectId = added.body.project.id;
-    expect((await api("POST", "/api/projects", { sample: true })).status).toBe(409);
+    expect(await api("POST", "/api/projects", { sample: true })).toMatchObject({ status: 200, body: { project: { id: projectId } } });
 
     const [one, two] = await Promise.all([api("POST", `/api/projects/${projectId}/scans`), api("POST", `/api/projects/${projectId}/scans`)]);
     expect([one.status, two.status].sort()).toEqual([202, 409]);
@@ -148,8 +148,8 @@ describe("from import to a verified fix, through the API", () => {
     const id = (one?.status === 202 ? one : two)?.body.verification.id;
     const { verification } = await waitFor(() => api("GET", `/api/verifications/${id}`), (body) => settled(body.verification.status));
     expect(verification.reason).toContain("Every check that could run passed");
-    expect(verification).toMatchObject({ result: "verified", noTests: false, fix: { status: "verified" } });
-    expect(verification.checks).toHaveLength(5);
+    expect(verification).toMatchObject({ result: "verified", noTests: false, coverage: "all", fix: { status: "verified" } });
+    expect(verification.checks).toHaveLength(6);
     expect(verification.notRun).toHaveLength(2);
     // A verified fix is final.
     expect((await api("POST", `/api/findings/${finding.id}/fixes`, {})).status).toBe(409);

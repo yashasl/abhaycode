@@ -2,9 +2,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
-import { createFixDiff, Redactor, writeOverlay } from "@abhay/ai";
-import { AbhayError, type Edit, type Limits, publicErrorMessage, type ScanResult, type VerificationResult } from "@abhay/core";
+import { canCheckNames, createFixDiff, findNewNameProblems, Redactor, writeOverlay } from "@abhay/ai";
+import { AbhayError, type Coverage, type Edit, type Limits, publicErrorMessage, type ScanResult, type VerificationResult } from "@abhay/core";
 import { compareScans } from "./compare.ts";
+import { COVERAGE_FOLDER, measureCoverage } from "./coverage.ts";
 import { DockerSession, ensureImage, NODE_IMAGE, type StepResult, type StopReason } from "./docker.ts";
 import { CHECK_LABELS, type CheckName, planVerification, type SkippedCheck } from "./plan.ts";
 import { REGISTRY_HOST, startProxy } from "./proxy.ts";
@@ -24,6 +25,8 @@ export interface VerificationReport {
   checks: CheckOutcome[];
   notRun: SkippedCheck[];
   noTests: boolean;
+  /** Whether the tests ran the changed lines. */
+  coverage: Coverage;
 }
 
 export interface VerifyOptions {
@@ -88,6 +91,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
   const overlay = await mkdtemp(path.join(tmpdir(), "abhay-fix-"));
   const session = new DockerSession(options);
   let noTests = plan.skipped.some((check) => check.name === "tests" && check.reason === "No tests found.");
+  let coverage: Coverage = "unknown";
 
   const runCheck = async (name: CheckName, code: CheckOutcome["code"], step: Promise<StepResult>): Promise<CheckOutcome> => {
     const { exitCode, output, truncated, durationMs, stopped } = await step;
@@ -116,6 +120,12 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
 
   const projectChecks = async (): Promise<Stop | undefined> => {
     try {
+      if (fix.files.some((file) => canCheckNames(file.path))) {
+        const started = performance.now();
+        const broken = fix.files.flatMap((file) => findNewNameProblems(file.path, file.before, file.after));
+        await record({ name: "names", code: "fixed", result: broken.length > 0 ? "failed" : "passed", durationMs: Math.round(performance.now() - started), log: broken.join("\n") || "Every name that the change uses is declared or imported." });
+        if (broken.length > 0) throw new Stop("failed", `The changed code would not run: ${broken.join("; ")}.`);
+      }
       if (plan.unsupported) throw new Stop("inconclusive", plan.unsupported);
       await ensureImage(NODE_IMAGE);
       const [original, fixed] = await Promise.all([session.createVolume(), session.createVolume()]);
@@ -161,7 +171,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
               command,
               volumes: [{ name: code === "original" ? original : fixed, path: "/home/node" }],
               workdir: WORKSPACE,
-              env: { CI: "1", npm_config_cache: "/tmp/npm", npm_config_logs_max: "0", npm_config_update_notifier: "false" },
+              env: { CI: "1", npm_config_cache: "/tmp/npm", npm_config_logs_max: "0", npm_config_update_notifier: "false", ...(name === "tests" ? { NODE_V8_COVERAGE: COVERAGE_FOLDER } : {}) },
               timeoutMs: remaining(),
             }),
           );
@@ -170,6 +180,9 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
             throw code === "original"
               ? new Stop("inconclusive", `${CHECK_LABELS[name]} already fails on the original code, so the fix cannot be judged.`)
               : new Stop("failed", `${CHECK_LABELS[name]} passes on the original code but fails with the fix.`);
+          }
+          if (name === "tests" && code === "fixed" && !noTests) {
+            coverage = await measureCoverage(session, { volume: fixed, workspace: WORKSPACE, files: fix.files, directTests: plan.directTests ?? false, timeoutMs: remaining() });
           }
         }
       }
@@ -204,7 +217,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
         notRun.push({ name, reason: name === "rescan" ? scan.message : "The run stopped before this check." });
       }
     }
-    return { result, reason, checks, notRun, noTests };
+    return { result, reason, checks, notRun, noTests, coverage };
   } finally {
     cancel.abort();
     await Promise.all([session.cleanup(), rm(overlay, { recursive: true, force: true })]);

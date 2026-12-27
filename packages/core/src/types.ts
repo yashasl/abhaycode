@@ -44,6 +44,17 @@ export const editSchema = z.strictObject({
 });
 export type Edit = z.infer<typeof editSchema>;
 
+/** Whether the tests ran the lines that a fix changed. "unknown" when this could not be measured. */
+export const COVERAGE = ["all", "some", "none", "unknown"] as const;
+export type Coverage = (typeof COVERAGE)[number];
+/** Shown next to a verification result when tests ran. */
+export const COVERAGE_TEXT: Record<Coverage, string> = {
+  all: "The tests ran every changed line. They may still not check that the result is right.",
+  some: "The tests ran only some of the changed lines. Try the change yourself before you use it.",
+  none: "No test ran the changed lines, so the tests say nothing about this change. Try it yourself before you use it.",
+  unknown: "Abhay could not measure whether the tests ran the changed lines. Try the change yourself before you use it.",
+};
+
 export const LOCAL_USER = "local-user";
 
 /** The companies that can receive code. A project agrees to one of them by name, so a name must not change. */

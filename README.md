@@ -76,9 +76,11 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 - Secrets are searched in the newest version of the files, not in the Git history.
 - The AI proposes fixes only for problems in the code, not for packages or secrets.
 - Verification supports npm projects with a `package-lock.json`. Changes to Python code are not tested, so their result is always inconclusive. Projects that need install scripts, a database or the internet to build or test can give an inconclusive result.
+- Abhay says whether the tests ran the changed lines. This is a hint: project code can influence it, and with tools such as Vitest it is often unknown. A line that ran is not always a line that was checked.
+- The check for missing names reads one file at a time and covers JavaScript and TypeScript only.
 - Checks run on Node.js 26, whatever version the project asks for.
 - Secrets are removed by pattern before code is sent to the AI. Some can be missed.
 - Containers share the kernel of your computer. A virtual machine would isolate more strongly.
-- No real AI request and no real pull request has been made while building this version. Both are tested only with prepared answers.
+- The automatic tests use prepared AI and GitHub answers. Real requests were tried by hand with Google Gemini and a test repository, not with Anthropic.
 
 See the [security review](docs/security-review.md) for more.
