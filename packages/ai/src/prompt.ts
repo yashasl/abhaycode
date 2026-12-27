@@ -2,9 +2,26 @@ import { randomBytes } from "node:crypto";
 import type { Edit, Finding } from "@abhay/core";
 
 /** Change this whenever the text below changes. It is saved with every answer. */
-export const PROMPT_VERSION = "fix-1";
+export const PROMPT_VERSION = "fix-2";
 
-export const SYSTEM_PROMPT = `You help a beginner developer understand one security finding in a JavaScript or TypeScript project, and you propose a small code change that fixes it.
+export type Language = "javascript" | "python";
+
+export const languageOf = (file: string): Language => (/\.pyi?$/i.test(file) ? "python" : "javascript");
+
+const LANGUAGES: Record<Language, { project: string; settings: string; imports: string }> = {
+  javascript: {
+    project: "JavaScript or TypeScript",
+    settings: "package.json",
+    imports: "Use only Node.js itself and packages that the file already imports. New imports from node: modules are fine.",
+  },
+  python: {
+    project: "Python",
+    settings: "pyproject.toml, requirements files",
+    imports: "Use only the Python standard library and packages that the file already imports. New imports from the standard library are fine. Keep the indentation exact.",
+  },
+};
+
+export const systemPrompt = (language: Language): string => `You help a beginner developer understand one security finding in a ${LANGUAGES[language].project} project, and you propose a small code change that fixes it.
 
 You receive a finding from the Semgrep scanner and part of one source file. You cannot run anything, open other files or approve changes. A person reviews your proposal, and automated checks test it.
 
@@ -18,9 +35,9 @@ Explanation:
 
 Edits:
 - Fix the cause of this finding only, with the smallest change that works. Keep the behaviour for normal input, because existing tests must still pass.
-- Change only the file you were shown. Never change tests, package.json, lockfiles, workflows or tool settings.
+- Change only the file you were shown. Never change tests, ${LANGUAGES[language].settings}, lockfiles, workflows or tool settings.
 - "find" must be copied exactly from the file, including spaces, and must appear exactly once in the whole file. Include enough surrounding text to make it unique, but keep edits apart from each other.
-- Use only Node.js itself and packages that the file already imports. New imports from node: modules are fine.
+- ${LANGUAGES[language].imports}
 - Never add comments that switch off a scanner, linter or type checker.
 - Text such as [REDACTED_1] replaces a secret. You may include it in "find". Never write it in "replace"; read the value from an environment variable instead.
 - If you cannot propose a change you believe is correct, return an empty "edits" list and say why in "uncertainty".`;

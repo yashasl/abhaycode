@@ -37,6 +37,13 @@ Each entry gives the decision and its reason.
 - **No AI fixes for packages and secrets.** A secret must be replaced at its service, and a package update needs an install.
 - **Gitleaks scans the folder above the project.** It reads settings from the scanned folder, so a project could otherwise hide its own secrets.
 
+## Python
+
+- **Added at the request of the project owner.** The master prompt lists other languages as out of scope. The version number stays 1.0.0.
+- **Rule ids start with `python-`,** so the rules and findings for JavaScript and TypeScript stay the same.
+- **Fixes for Python code are not tested.** Installing Python packages can run code, so this needs its own design. The result is always inconclusive, also when the project has a `package.json`, because npm checks say nothing about Python code.
+- **A `requirements.txt` without exact versions gives a warning.** OSV-Scanner checks the lowest allowed version, which may not be the installed one.
+
 ## Working method
 
 - **All seven phases were built in one go.** The master prompt asks for a stop after each phase. The project owner later asked for the whole base version at once, with commits pushed to GitHub. The hand scoring of at least 30 AI fixes (phase 3) is still to be done by the owner.

@@ -79,7 +79,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
   const cancel = new AbortController();
   const signal = AbortSignal.any([cancel.signal, AbortSignal.timeout(limits.verificationMs), ...(options.signal ? [options.signal] : [])]);
 
-  const plan = await planVerification(root);
+  const plan = await planVerification(root, finding.file);
   const checks: CheckOutcome[] = [];
   const record = async (check: CheckOutcome) => {
     checks.push(check);

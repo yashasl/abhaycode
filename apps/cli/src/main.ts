@@ -11,7 +11,7 @@ import { formatFinding, formatScanSummary, plain } from "./print.ts";
 import { withProject } from "./project.ts";
 import { type SavedReview, verify } from "./verify.ts";
 
-const USAGE = `Abhay finds security problems in JavaScript and TypeScript projects,
+const USAGE = `Abhay finds security problems in JavaScript, TypeScript and Python projects,
 explains them and proposes fixes. It never changes your project.
 
 Usage:

@@ -86,11 +86,14 @@ describe("applying edits", () => {
     ".github/workflows/ci.yml", ".GitHub/workflows/ci.yml",
     ".semgrepignore", ".semgrep/rules.yml", ".eslintrc.json", ".eslintignore", "eslint.config.mjs", "biome.json",
     "tsconfig.json", "tsconfig.build.json", "vitest.config.ts", ".npmrc", ".env", "server.pem",
+    "shop/test_app.py", "shop/app_test.py", "shop/tests.py", "conftest.py", "tests/helpers.py",
+    "poetry.lock", "Pipfile.lock", "uv.lock", "Pipfile", "requirements.txt", "requirements-dev.txt", "requirements/base.txt",
+    "pyproject.toml", "setup.cfg", "setup.py", "tox.ini", "pytest.ini", ".flake8", "ruff.toml", ".bandit",
   ])("refuses the protected file %s", async (name) => {
     await expect(apply([{ ...edit, file: name }])).rejects.toThrow(/protected|holds secrets/);
   });
 
-  it.each(["// nosemgrep", "// nosem: rule", "/* eslint-disable */", "// eslint-disable-next-line", "// @ts-ignore", "// @ts-nocheck", "// @ts-expect-error", "// NOSONAR", "// NoSemGrep"])(
+  it.each(["// nosemgrep", "// nosem: rule", "/* eslint-disable */", "// eslint-disable-next-line", "// @ts-ignore", "// @ts-nocheck", "// @ts-expect-error", "// NOSONAR", "// NoSemGrep", "# nosec", "#nosec B602", "# noqa: S602", "# type: ignore", "# type:ignore[arg-type]", "# pylint: disable=eval-used", "# pragma: no cover"])(
     "refuses to add %s",
     async (comment) => {
       await expect(apply([{ find: "run(input);", replace: `run(input); ${comment}` }])).rejects.toThrow("hides a problem");

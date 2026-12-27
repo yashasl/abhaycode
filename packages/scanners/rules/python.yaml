@@ -1,0 +1,280 @@
+rules:
+  - id: python-sql-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Text from the request becomes part of a database query. Someone can change what the query does. Pass the value as a query parameter instead.
+    metadata: { title: SQL injection, level: critical, cwe: CWE-89 }
+    pattern-sources: &request
+      # Flask, Django and Starlette request objects.
+      - patterns:
+          - pattern-either:
+              - pattern: $REQ.args
+              - pattern: $REQ.form
+              - pattern: $REQ.values
+              - pattern: $REQ.json
+              - pattern: $REQ.data
+              - pattern: $REQ.files
+              - pattern: $REQ.cookies
+              - pattern: $REQ.headers
+              - pattern: $REQ.view_args
+              - pattern: $REQ.get_json
+              - pattern: $REQ.get_data
+              - pattern: $REQ.GET
+              - pattern: $REQ.POST
+              - pattern: $REQ.FILES
+              - pattern: $REQ.COOKIES
+              - pattern: $REQ.META
+              - pattern: $REQ.body
+              - pattern: $REQ.query_params
+              - pattern: $REQ.path_params
+              - pattern: $REQ.url
+              - pattern: $REQ.full_path
+              - pattern: $REQ.path
+          - metavariable-regex: { metavariable: $REQ, regex: '^(self\.)?(flask\.)?(request|req)$' }
+      # Values that Flask and FastAPI pass to a function that answers requests.
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-inside: |
+                      @$APP.$ROUTE($PATH, ...)
+                      def $F(..., $ARG, ...):
+                          ...
+                  # A plain name also matches values with a type. Those are handled below.
+                  - pattern-not-inside: |
+                      def $F(..., $ARG: $TYPE, ...):
+                          ...
+                  - pattern-not-inside: |
+                      def $F(..., $ARG: $TYPE = $DEFAULT, ...):
+                          ...
+              - patterns:
+                  - pattern-inside: |
+                      @$APP.$ROUTE($PATH, ...)
+                      def $F(..., $ARG: $TYPE, ...):
+                          ...
+                  - metavariable-regex: { metavariable: $TYPE, regex: '^(?!(int|float|bool|UUID|uuid\.UUID|date|datetime|Request|Response|BackgroundTasks|Session|AsyncSession)\b)' }
+              - patterns:
+                  - pattern-inside: |
+                      @$APP.$ROUTE($PATH, ...)
+                      def $F(..., $ARG: $TYPE = $DEFAULT, ...):
+                          ...
+                  - metavariable-regex: { metavariable: $TYPE, regex: '^(?!(int|float|bool|UUID|uuid\.UUID|date|datetime|Request|Response|BackgroundTasks|Session|AsyncSession)\b)' }
+                  - metavariable-regex: { metavariable: $DEFAULT, regex: '^(?!(fastapi\.)?(Depends|Security)\()' }
+          - metavariable-regex: { metavariable: $ROUTE, regex: '^(route|get|post|put|patch|delete|websocket)$' }
+          # Flask turns these values into numbers.
+          - metavariable-regex: { metavariable: $PATH, regex: '^(?!.*<(int|float|uuid):)' }
+          - pattern: $ARG
+    pattern-sanitizers:
+      - &int { pattern: int(...) }
+      - &float { pattern: float(...) }
+      - &uuid { pattern: uuid.UUID(...) }
+      - &len { pattern: len(...) }
+      # These build a query with separate values.
+      - pattern: $QUERY.where(...)
+      - pattern: $QUERY.filter(...)
+      - pattern: $QUERY.filter_by(...)
+      - pattern: $QUERY.values(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: $DB.execute($SQL, ...)
+              - pattern: $DB.executemany($SQL, ...)
+              - pattern: $DB.executescript($SQL, ...)
+              - pattern: $MODEL.objects.raw($SQL, ...)
+              - pattern: sqlalchemy.text($SQL, ...)
+              - pattern: django.db.models.expressions.RawSQL($SQL, ...)
+          - focus-metavariable: $SQL
+
+  - id: python-command-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Text from the request becomes part of a system command. Someone can run their own commands on the server. Pass the program and its arguments as a list, without shell=True.
+    metadata: { title: Command injection, level: critical, cwe: CWE-78 }
+    pattern-sources: *request
+    pattern-sanitizers:
+      - *int
+      - *float
+      - *uuid
+      - *len
+      - pattern: shlex.quote(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: os.system($CMD)
+              - pattern: os.popen($CMD, ...)
+              - pattern: subprocess.getoutput($CMD, ...)
+              - pattern: subprocess.getstatusoutput($CMD, ...)
+              - pattern: subprocess.$F($CMD, ..., shell=True, ...)
+              - pattern: asyncio.create_subprocess_shell($CMD, ...)
+          - focus-metavariable: $CMD
+
+  - id: python-code-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Text from the request is run as program code. Someone can run anything on the server. Parse the value instead of executing it, for example with json.loads or ast.literal_eval.
+    metadata: { title: Code injection, level: critical, cwe: CWE-94 }
+    pattern-sources: *request
+    pattern-sanitizers:
+      - *int
+      - *float
+      - *uuid
+      - *len
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: eval($CODE, ...)
+              - pattern: exec($CODE, ...)
+          - focus-metavariable: $CODE
+
+  - id: python-unsafe-deserialization
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Data from the request is loaded with a format that can run code while it is read. Someone can take over the server. Use JSON for data from users.
+    metadata: { title: Unsafe deserialization, level: critical, cwe: CWE-502 }
+    pattern-sources: *request
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: pickle.loads($DATA, ...)
+              - pattern: pickle.load($DATA, ...)
+              - pattern: pickle.Unpickler($DATA, ...)
+              - pattern: dill.loads($DATA, ...)
+              - pattern: dill.load($DATA, ...)
+              - pattern: marshal.loads($DATA, ...)
+              - pattern: jsonpickle.decode($DATA, ...)
+          - focus-metavariable: $DATA
+
+  - id: python-unsafe-yaml-load
+    languages: [python]
+    severity: ERROR
+    message: This way of reading YAML can create any Python object, so a crafted file can run code. Use yaml.safe_load.
+    metadata: { title: Unsafe YAML loading, level: high, cwe: CWE-502 }
+    patterns:
+      - pattern-either:
+          - pattern: yaml.load(...)
+          - pattern: yaml.load_all(...)
+          - pattern: yaml.unsafe_load(...)
+          - pattern: yaml.unsafe_load_all(...)
+      - pattern-not: yaml.$F($DATA, yaml.SafeLoader)
+      - pattern-not: yaml.$F($DATA, yaml.CSafeLoader)
+      - pattern-not: yaml.$F($DATA, Loader=yaml.SafeLoader)
+      - pattern-not: yaml.$F($DATA, Loader=yaml.CSafeLoader)
+
+  - id: python-path-traversal
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: A file path is built from the request. Someone can use ../ to reach files outside the intended folder. Use send_from_directory, or resolve the path and check that it stays inside that folder.
+    metadata: { title: Path traversal, level: high, cwe: CWE-22 }
+    pattern-sources: *request
+    pattern-sanitizers:
+      - *int
+      - *float
+      - *uuid
+      - *len
+      - pattern: werkzeug.utils.secure_filename(...)
+      - pattern: werkzeug.utils.safe_join(...)
+      - pattern: os.path.basename(...)
+      # The content of a file in memory, not a path.
+      - pattern: io.BytesIO(...)
+      - pattern: io.StringIO(...)
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: open($FILE, ...)
+              - pattern: io.open($FILE, ...)
+              - pattern: flask.send_file($FILE, ...)
+              - pattern: fastapi.responses.FileResponse($FILE, ...)
+              - pattern: starlette.responses.FileResponse($FILE, ...)
+              - pattern: os.remove($FILE, ...)
+              - pattern: os.unlink($FILE, ...)
+              - pattern: shutil.rmtree($FILE, ...)
+          - focus-metavariable: $FILE
+
+  - id: python-template-injection
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: Text from the request is used as a template. Someone may run code on the server when the template is rendered. Use a fixed template and pass the value to it.
+    metadata: { title: Server-side template injection, level: critical, cwe: CWE-1336 }
+    pattern-sources: *request
+    pattern-sanitizers:
+      - *int
+      - *float
+      - *uuid
+      - *len
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - pattern: flask.render_template_string($TEMPLATE, ...)
+              - pattern: jinja2.Template($TEMPLATE, ...)
+              - pattern: django.template.Template($TEMPLATE, ...)
+              - pattern: $ENV.from_string($TEMPLATE, ...)
+          - focus-metavariable: $TEMPLATE
+
+  - id: python-server-side-request-forgery
+    mode: taint
+    languages: [python]
+    severity: ERROR
+    message: The server requests an address taken from the user. Someone can make it reach internal systems. Allow only a fixed list of hosts.
+    metadata: { title: Server-side request forgery, level: high, cwe: CWE-918 }
+    pattern-sources: *request
+    pattern-sanitizers:
+      - *int
+      - *float
+      - *uuid
+      - *len
+    pattern-sinks:
+      - patterns:
+          - pattern-either:
+              - patterns:
+                  - pattern-either:
+                      - pattern: requests.$M($URL, ...)
+                      - pattern: requests.$M(..., url=$URL, ...)
+                      - pattern: httpx.$M($URL, ...)
+                      - pattern: httpx.$M(..., url=$URL, ...)
+                  - metavariable-regex: { metavariable: $M, regex: '^(get|post|put|patch|delete|head|options|stream)$' }
+              - pattern: requests.request($METHOD, $URL, ...)
+              - pattern: httpx.request($METHOD, $URL, ...)
+              - pattern: urllib.request.urlopen($URL, ...)
+              - pattern: urllib.request.urlretrieve($URL, ...)
+          - focus-metavariable: $URL
+
+  - id: python-weak-password-hash
+    languages: [python]
+    severity: ERROR
+    message: MD5 and SHA-1 are fast and broken. If this data leaks, passwords can be guessed quickly. Use hashlib.scrypt, bcrypt or Argon2 with a salt for passwords, or SHA-256 for other data.
+    metadata: { title: Weak hash, level: high, cwe: CWE-328 }
+    patterns:
+      - pattern-either:
+          - pattern: hashlib.md5(...)
+          - pattern: hashlib.sha1(...)
+          - patterns:
+              - pattern: hashlib.new($ALG, ...)
+              - metavariable-regex: { metavariable: $ALG, regex: '(?i)^[''"](md5|sha1|sha-1)[''"]$' }
+      - pattern-not: hashlib.$F(..., usedforsecurity=False, ...)
+
+  - id: python-tls-verification-disabled
+    languages: [python]
+    severity: ERROR
+    message: The check of the server's certificate is turned off. Someone on the network can read and change the traffic. Remove verify=False, or give the path of your own certificate.
+    metadata: { title: Certificate check turned off, level: high, cwe: CWE-295 }
+    pattern-either:
+      - pattern: requests.$F(..., verify=False, ...)
+      - pattern: httpx.$F(..., verify=False, ...)
+      - patterns:
+          - pattern-either:
+              - pattern: $SESSION.$F(..., verify=False, ...)
+              - pattern: $SESSION.verify = False
+          - metavariable-regex: { metavariable: $SESSION, regex: '(?i)^(self\.)?_?(http|http_)?(session|client)$' }
+      - pattern: ssl._create_unverified_context(...)
+
+  - id: python-debug-mode
+    languages: [python]
+    severity: WARNING
+    message: Debug mode shows source code to visitors when an error happens, and its console can run code on the server. Turn it on only on your own computer, for example with the flask --debug option.
+    metadata: { title: Debug mode turned on, level: high, cwe: CWE-489 }
+    pattern: $APP.run(..., debug=True, ...)

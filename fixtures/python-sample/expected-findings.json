@@ -1,0 +1,8 @@
+[
+  { "rule": "python-sql-injection", "severity": "critical", "file": "shop/app.py", "line": 19 },
+  { "rule": "python-path-traversal", "severity": "high", "file": "shop/app.py", "line": 31 },
+  { "rule": "python-command-injection", "severity": "critical", "file": "shop/app.py", "line": 37 },
+  { "rule": "python-template-injection", "severity": "critical", "file": "shop/app.py", "line": 42 },
+  { "rule": "python-weak-password-hash", "severity": "high", "file": "shop/app.py", "line": 48 },
+  { "rule": "python-debug-mode", "severity": "high", "file": "shop/app.py", "line": 54 }
+]
