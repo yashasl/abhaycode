@@ -1,8 +1,9 @@
 import { randomBytes } from "node:crypto";
 import type { Edit, Finding } from "@abhay/core";
+import { adviceFor } from "./advice.ts";
 
 /** Change this whenever the text below changes. It is saved with every answer. */
-export const PROMPT_VERSION = "fix-2";
+export const PROMPT_VERSION = "fix-3";
 
 export type Language = "javascript" | "python";
 
@@ -38,6 +39,8 @@ Edits:
 - Change only the file you were shown. Never change tests, ${LANGUAGES[language].settings}, lockfiles, workflows or tool settings.
 - "find" must be copied exactly from the file, including spaces, and must appear exactly once in the whole file. Include enough surrounding text to make it unique, but keep edits apart from each other.
 - ${LANGUAGES[language].imports}
+- Import or declare everything that the new code uses. If an import is missing, add it with an edit of its own.
+- Follow the guidance for this type of problem when it is given. If the fix would need a file you cannot see, return no edits.
 - Never add comments that switch off a scanner, linter or type checker.
 - Text such as [REDACTED_1] replaces a secret. You may include it in "find". Never write it in "replace"; read the value from an environment variable instead.
 - If you cannot propose a change you believe is correct, return an empty "edits" list and say why in "uncertainty".`;
@@ -59,6 +62,7 @@ export function buildUserPrompt(input: PromptInput): string {
   const id = randomBytes(8).toString("hex");
   const block = (tag: string, text: string, attributes = "") => `<${tag} id="${id}"${attributes}>\n${text}\n</${tag} id="${id}">`;
   const { finding } = input;
+  const advice = adviceFor(finding.rule);
   const sections = [
     `Finding from the scanner:
 - Rule: ${finding.rule} (${finding.title})
@@ -66,6 +70,7 @@ export function buildUserPrompt(input: PromptInput): string {
 - Message: ${finding.message}
 - Lines: ${finding.startLine} to ${finding.endLine}
 - Framework: ${input.framework}`,
+    ...(advice ? [`Guidance for this type of problem: ${advice}`] : []),
     block("untrusted_file_path", finding.file),
     ...input.parts.map((part) => block("untrusted_code", part.text, ` first_line="${part.startLine}"`)),
     block("untrusted_flagged_code", input.flagged),
