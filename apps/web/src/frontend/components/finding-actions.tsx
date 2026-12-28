@@ -91,7 +91,7 @@ export function VerifyButton({ fixId, again }: { fixId: string; again: boolean }
   );
 }
 
-export function DismissForm({ findingId }: { findingId: string }) {
+export function DismissForm({ findingId, website = false }: { findingId: string; website?: boolean }) {
   const { run, error, busy } = useAction();
   return (
     <details className="panel">
@@ -101,11 +101,11 @@ export function DismissForm({ findingId }: { findingId: string }) {
         onSubmit={(event) => {
           event.preventDefault();
           const reason = String(new FormData(event.currentTarget).get("reason") ?? "");
-          void run(async () => { await callApi("POST", `/api/findings/${findingId}/dismiss`, { reason }); return undefined; });
+          void run(async () => { await callApi("POST", `/api/${website ? "site-findings" : "findings"}/${findingId}/dismiss`, { reason }); return undefined; });
         }}
       >
         <label htmlFor="reason" className="font-medium">Reason</label>
-        <p id="reason-help" className="text-sm text-soft">For example: this code runs only in tests. Later scans remember your answer.</p>
+        <p id="reason-help" className="text-sm text-soft">For example: {website ? "this file is meant to be public" : "this code runs only in tests"}. Later scans remember your answer.</p>
         <input id="reason" name="reason" required minLength={3} maxLength={1000} className="field mt-1" aria-describedby="reason-help" />
         <Button type="submit" className="mt-3" disabled={busy}>Dismiss</Button>
       </form>

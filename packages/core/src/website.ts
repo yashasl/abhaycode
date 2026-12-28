@@ -74,6 +74,12 @@ export const DEFAULT_SITE_SCAN_LIMITS: SiteScanLimits = {
   maxBytes: 50 * 1024 * 1024,
 };
 
+/** How long the evidence of a website scan can be kept, in days. The first is the default. */
+export const KEEP_DAYS = [90, 30, 7] as const;
+
+/** Limits for AI explanations in one website scan. */
+export const SITE_AI_LIMITS = { requests: 30, tokens: 150_000 };
+
 /** The exact words a user confirms before any scan. Raise the version when the text changes. */
 export const SITE_CONSENT_VERSION = "site-consent-1";
 export const SITE_CONSENT_TEXT =

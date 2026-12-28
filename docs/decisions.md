@@ -74,6 +74,11 @@ Each entry gives the decision and its reason.
 - **ZAP never contacts the site.** Its crawler has no exact speed limit. So it reads the traffic that the downloader saved, in a container without a network. Rules that repeat our own checks only add "ZAP" as a second source.
 - **testssl.sh has its own limits,** 5 new connections each second and at most 4 minutes, because each connection tests one setting. It is not changed and runs as a separate program. Tests that use a fault are left out.
 - **Recognized software is information, not a problem.**
+- **Website and code findings stay in separate tables.** A code finding always has a file and a line, and a website finding never does. One page shows both in one list.
+- **Sending website findings to an AI needs its own agreement,** for each website and each company. The agreement for code does not count. The page builds its preview with the same function that builds the request, so both are always equal.
+- **An AI answer about a website is only text.** It is saved in its own record and cannot change a result, start a scan or dismiss anything. An answer with extra fields, or one that calls the site secure, is refused. Web addresses are taken out, because a hidden instruction could use them to lead the reader to a harmful page.
+- **At most 30 AI requests and about 150,000 tokens for each scan.**
+- **Old evidence is deleted, the result stays.** Without the result, a dismissed finding would come back.
 
 ## Working method
 

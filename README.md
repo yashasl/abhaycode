@@ -43,6 +43,10 @@ npm run abhay -- check-site <address>
 1. Open a project, enter the address of your website and choose **Add website**.
 2. Prove that it is yours, with a DNS record or a small text file on the site. Abhay looks this up again before every scan.
 3. Confirm that you may test the site, and start the scan. **Stop now** ends it within seconds.
+4. Open a result to read what it means, what Abhay saw and how to fix it. If it is not a problem, dismiss it with a reason, and later scans remember that.
+5. **All results in one list** on the project page shows the problems of your code and your websites together.
+
+Every result has an explanation from Abhay itself. You can also ask an AI to explain one in more detail. Abhay first shows exactly what is sent, and asks for your agreement for that website. The name of the website, cookies and whole pages are never sent. The evidence of a scan is deleted after 90 days, or after 30 or 7 if you choose so.
 
 This needs Docker 28 or newer. A scan sends at most 2 requests each second, reads at most 50 pages and follows `robots.txt`. Only the encryption check is faster: it opens up to 5 short connections each second, for less than a minute on most sites. A scan of a small site takes about 2 to 3 minutes and sends about 100 requests. It checks:
 

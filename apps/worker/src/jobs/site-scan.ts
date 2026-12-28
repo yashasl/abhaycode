@@ -44,7 +44,11 @@ export async function runSiteScan(context: WorkerContext, active: ActiveJobs, id
       const resolved = await resolveTarget(target, probe, testOnly);
       await db.siteScan.updateMany({ where: { id }, data: { address: resolved.address } });
       signal.throwIfAborted();
-      const result = await scanSite({ target: resolved, limits, siteLimits: DEFAULT_SITE_SCAN_LIMITS, followRobots: scan.followRobots, dns: (context.siteDns ?? createDnsReader)(), owner, project: site.projectId, signal, testOnly });
+      const onProgress = (progress: string, pages?: number) => {
+        // Only information for the page, so a failed update does not matter.
+        db.siteScan.updateMany({ where: { id, status: "running" }, data: { progress, ...(pages === undefined ? {} : { pagesChecked: pages }) } }).catch(() => undefined);
+      };
+      const result = await scanSite({ target: resolved, limits, siteLimits: DEFAULT_SITE_SCAN_LIMITS, followRobots: scan.followRobots, dns: (context.siteDns ?? createDnsReader)(), owner, project: site.projectId, signal, testOnly, onProgress });
       // A scan that had to stop early still shows what it found until then.
       await endSiteScan(db, id, result.stopReason ? "failed" : "completed", { result, ...(result.stopReason ? { reason: result.stopReason } : {}) });
     } catch (error) {

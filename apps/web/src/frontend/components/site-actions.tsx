@@ -1,5 +1,7 @@
 "use client";
 
+import type { SiteMessage } from "@abhay/ai/site-message";
+import type { AiProviderInfo } from "@abhay/core";
 import { useState } from "react";
 import { callApi, useAction } from "#frontend/lib/api-client.ts";
 import { Button, ErrorText } from "./ui.tsx";
@@ -116,6 +118,61 @@ export function StopSiteScan({ scanId }: { scanId: string }) {
     <div>
       <Button look="danger" disabled={busy} onClick={() => void run(async () => { await callApi("POST", `/api/site-scans/${scanId}/stop`); return undefined; })}>
         {busy ? "Stopping..." : "Stop now"}
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+export function KeepEvidence({ siteId, days, choices }: { siteId: string; days: number; choices: readonly number[] }) {
+  const { run, error, busy } = useAction();
+  const [saved, setSaved] = useState(false);
+  return (
+    <div className="mt-4 border-t border-line pt-4">
+      <label htmlFor="keep-days" className="font-medium">Delete evidence of a scan after</label>
+      <select
+        id="keep-days"
+        className="field ml-0 sm:ml-3 sm:inline-block sm:w-40"
+        defaultValue={days}
+        disabled={busy}
+        onChange={(event) => { const keepDays = Number(event.target.value); setSaved(false); void run(async () => { await callApi("PATCH", `/api/sites/${siteId}`, { keepDays }); setSaved(true); return undefined; }); }}
+      >
+        {choices.map((choice) => <option key={choice} value={choice}>{choice} days</option>)}
+      </select>
+      <span role="status" className="ml-3 font-medium text-good">{busy ? "Saving..." : saved ? "Saved" : ""}</span>
+      <p className="mt-1 text-sm text-soft">Evidence is what Abhay saw, such as addresses and headers. The list of results stays.</p>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+/** Shows exactly what would be sent, and asks for agreement before the first finding of a website goes to the AI provider. */
+export function ExplainSiteFinding({ findingId, needsConsent, provider: { name: provider, notice }, message, again }: { findingId: string; needsConsent: boolean; provider: AiProviderInfo; message: SiteMessage; again: boolean }) {
+  const { run, error, busy } = useAction();
+  const [agreed, setAgreed] = useState(false);
+  return (
+    <div>
+      <details className="mb-3">
+        <summary className="cursor-pointer font-medium">Show exactly what is sent</summary>
+        <p className="mt-2 text-sm text-soft">Abhay&apos;s own description of this check, and this result:</p>
+        <dl className="mt-2 grid gap-1 rounded-md bg-inset p-3 text-sm">
+          {Object.entries(message.finding).map(([name, value]) => <div key={name} className="wrap-anywhere"><dt className="inline font-medium">{name}: </dt><dd className="inline font-mono">{value}</dd></div>)}
+        </dl>
+      </details>
+      {needsConsent && (
+        <div className="mb-4 rounded-md border border-line p-4">
+          <h3>Before a finding is sent to {provider}</h3>
+          <p className="mt-1">For every finding of this website that you ask about, Abhay sends the result shown above to {provider}, an outside company. It does not send the name of your website, whole pages, cookies or other findings.</p>
+          <p className="mt-2">Keys, email addresses and long numbers that Abhay recognizes are removed first. It may miss some. {provider} may charge your account.</p>
+          {notice && <p className="mt-2 font-medium">{notice}</p>}
+          <label className="mt-3 flex items-start gap-2 font-medium">
+            <input type="checkbox" className="mt-1 size-4 shrink-0" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} />
+            I agree to send findings of this website to {provider}.
+          </label>
+        </div>
+      )}
+      <Button look={again ? "plain" : "primary"} disabled={busy || (needsConsent && !agreed)} onClick={() => void run(async () => { await callApi("POST", `/api/site-findings/${findingId}/explanations`, { consent: agreed }); return undefined; })}>
+        {busy ? "Sending..." : again ? "Ask the AI again" : "Ask the AI to explain this"}
       </Button>
       <ErrorText>{error}</ErrorText>
     </div>

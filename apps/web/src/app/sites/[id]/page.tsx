@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { DEFAULT_SITE_SCAN_LIMITS, PROOF_METHODS, type ProofMethod, SITE_CONSENT_TEXT } from "@abhay/core";
+import { DEFAULT_SITE_SCAN_LIMITS, KEEP_DAYS, PROOF_METHODS, type ProofMethod, SITE_CONSENT_TEXT } from "@abhay/core";
 import { dnsChallengeName, dnsRecordValue, PROOF_FILE_PATH, proofMethodsFor, targetFromParts } from "@abhay/website";
 import { loadRecord } from "#backend/page-data.ts";
 import { getSite } from "#backend/queries.ts";
 import { AutoRefresh } from "#frontend/components/auto-refresh.tsx";
-import { CheckProof, CreateProof, DeleteSite, StartSiteScan } from "#frontend/components/site-actions.tsx";
+import { CheckProof, CreateProof, DeleteSite, KeepEvidence, StartSiteScan } from "#frontend/components/site-actions.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { formatTime, PROOF_STATUS, SITE_SCAN_STATUS } from "#frontend/lib/format.ts";
 
@@ -52,8 +52,10 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
             ["Address", origin],
             ["Which copy", site.environment === "staging" ? "Staging copy" : "Live site"],
             ["Ownership", verified ? <Badge key="v" tone="good">Verified</Badge> : latest ? <Badge key="s" tone={PROOF_STATUS[latest.status].tone}>{PROOF_STATUS[latest.status].label}</Badge> : "Not proved yet"],
+            ["Sends findings to an AI", site.aiConsentAt ? `Yes, to ${site.aiConsentTo}. You agreed on ${formatTime(site.aiConsentAt)}` : "No, you have not agreed to this"],
           ]}
         />
+        <KeepEvidence siteId={site.id} days={site.keepDays} choices={KEEP_DAYS} />
       </section>
 
       {methodError ? (
@@ -69,7 +71,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
               Abhay sends at most {DEFAULT_SITE_SCAN_LIMITS.requestsPerSecond} requests each second to {origin}, and reads up to {DEFAULT_SITE_SCAN_LIMITS.pages} pages. It also asks for about 80 known addresses of private files, and opens up to 5 short connections each second to check the encryption. It sends no forms, signs in nowhere, does not open links that look like they change something, and slows down or stops when the site gets slow.
             </p>
             <p className="mt-2 text-soft">
-              It checks security headers, cookies, encryption, old JavaScript libraries, keys in public files and the email settings of your domain. A scan can take several minutes.
+              It checks the certificate and encryption, security headers, cookies, private files, old JavaScript libraries, keys in public files, error messages, and the email settings of your domain. A scan can take several minutes.
             </p>
             {scanning ? <p className="mt-3">A scan is running. <Link href={`/site-scans/${scanning.id}`}>Show it</Link></p> : <StartSiteScan siteId={site.id} statement={SITE_CONSENT_TEXT} />}
           </section>

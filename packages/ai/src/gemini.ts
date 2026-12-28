@@ -44,8 +44,8 @@ export class GeminiProvider implements AiProvider {
     this.#retryAfterMs = options.retryAfterMs ?? RETRY_AFTER_MS;
   }
 
-  async complete({ system, user, signal }: AiRequest): Promise<AiResponse> {
-    const { $schema: _version, ...schema } = z.toJSONSchema(answerSchema);
+  async complete({ system, user, signal, schema: answer = answerSchema }: AiRequest): Promise<AiResponse> {
+    const { $schema: _version, ...schema } = z.toJSONSchema(answer);
     const body = JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
