@@ -66,7 +66,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
           <section className="panel mt-6" aria-labelledby="scan-title">
             <h2 id="scan-title">Before the scan</h2>
             <p className="mt-2 text-soft">
-              Abhay sends at most {DEFAULT_SITE_SCAN_LIMITS.requestsPerSecond} requests each second to {origin}, and reads up to {DEFAULT_SITE_SCAN_LIMITS.pages} pages. It sends no forms, signs in nowhere, does not open links that look like they change something, and slows down or stops when the site gets slow.
+              Abhay sends at most {DEFAULT_SITE_SCAN_LIMITS.requestsPerSecond} requests each second to {origin}, and reads up to {DEFAULT_SITE_SCAN_LIMITS.pages} pages. It also asks for about 80 known addresses of private files, and opens up to 5 short connections each second to check the encryption. It sends no forms, signs in nowhere, does not open links that look like they change something, and slows down or stops when the site gets slow.
             </p>
             <p className="mt-2 text-soft">
               It checks security headers, cookies, encryption, old JavaScript libraries, keys in public files and the email settings of your domain. A scan can take several minutes.

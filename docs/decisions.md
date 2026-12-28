@@ -67,6 +67,13 @@ Each entry gives the decision and its reason.
 - **"Could not test" is never shown as passed,** and always has a reason.
 - **Links that look like they do something are not opened,** such as sign out, delete or add to cart, because a site can change data after a simple request.
 - **Slow pages are compared with the start page.** Only a slower start page means that the whole site has a problem.
+- **Nuclei runs 24 reviewed templates, never a whole folder.** Each one was read, only sends GET requests, keeps its signature and has a reason in `nuclei-reviewed.json`. Templates that send many requests, sign in, or download a server's memory are left out. Abhay compares the number of planned requests with its own list, because Nuclei skips a changed template without an error.
+- **One address at a time.** Nuclei's `-c 1` still opens many connections for one template, so `-pc 1` is needed too. Its speed is set to half the limit, because its counter works with whole seconds.
+- **Between groups of 25 addresses, Abhay measures the start page.** Nuclei cannot notice that a site gets slow.
+- **What was found stays.** When a later part of a check fails, its problems are still shown, with a note. Without a problem, such a check is "could not test".
+- **ZAP never contacts the site.** Its crawler has no exact speed limit. So it reads the traffic that the downloader saved, in a container without a network. Rules that repeat our own checks only add "ZAP" as a second source.
+- **testssl.sh has its own limits,** 5 new connections each second and at most 4 minutes, because each connection tests one setting. It is not changed and runs as a separate program. Tests that use a fault are left out.
+- **Recognized software is information, not a problem.**
 
 ## Working method
 
