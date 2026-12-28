@@ -28,6 +28,8 @@ export interface CheckSiteContext {
   dns?: DnsReader;
   /** For tests only: practice sites have private addresses. main.ts never sets this. */
   testOnlySiteAddress?: string;
+  /** Requests each second to a practice site, so tests that are not about speed end sooner. */
+  testOnlySiteSpeed?: number;
   print?: (text: string) => void;
 }
 
@@ -120,10 +122,10 @@ export async function checkSite(address: string, options: CheckSiteOptions, cont
   await save();
 
   if (!options.confirmed) {
-    console.error(`\nAbhay will read up to ${DEFAULT_SITE_SCAN_LIMITS.pages} pages of ${target.origin}, with at most ${DEFAULT_SITE_SCAN_LIMITS.requestsPerSecond} requests each second.\n"${SITE_CONSENT_TEXT}"\n`);
+    console.error(`\nAbhay will read up to ${DEFAULT_SITE_SCAN_LIMITS.pages} pages of ${target.origin}, with at most ${DEFAULT_SITE_SCAN_LIMITS.requestsPerSecond} requests each second. It also asks for about 80 known addresses of private files, and opens up to 5 short connections each second to check the encryption.\n"${SITE_CONSENT_TEXT}"\n`);
     if (!/^y(es)?$/i.test(await ask("Is this true? [y/N] ", signal))) throw new AbhayError("conflict", "Nothing was scanned. Answer y, or add --confirm, to state that you may test this site.");
   }
-  const testOnly = context.testOnlySiteAddress ? { allowedAddress: context.testOnlySiteAddress } : {};
+  const testOnly = context.testOnlySiteAddress ? { allowedAddress: context.testOnlySiteAddress, ...(context.testOnlySiteSpeed ? { requestsPerSecond: context.testOnlySiteSpeed } : {}) } : {};
   const resolved = await resolveTarget(target, probe, testOnly);
   console.error("Checking the website. This can take several minutes. Press Ctrl+C to stop...");
   const result = await scanSite({ target: resolved, limits, siteLimits: DEFAULT_SITE_SCAN_LIMITS, followRobots: options.followRobots, dns: context.dns ?? createDnsReader(), owner: "cli", signal, testOnly });

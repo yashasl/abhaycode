@@ -1,0 +1,37 @@
+{
+  "version": "10.5.5",
+  "templates": [
+    { "id": "git-config", "requests": 1, "state": "must_fix", "severity": "high", "title": "The site's Git folder can be downloaded", "reason": "Reads /.git/config only. With the rest of the folder, a visitor can rebuild the whole source code." },
+    { "id": "git-credentials-disclosure", "requests": 1, "state": "must_fix", "severity": "high", "title": "A file with Git passwords can be downloaded", "reason": "One file. It holds passwords in plain text." },
+    { "id": "exposed-svn", "requests": 1, "state": "must_fix", "severity": "medium", "title": "The site's Subversion folder can be downloaded", "reason": "One file, the same risk as a Git folder." },
+    { "id": "exposed-hg", "requests": 1, "state": "must_fix", "severity": "medium", "title": "The site's Mercurial folder can be downloaded", "reason": "One file, the same risk as a Git folder." },
+    { "id": "generic-env", "requests": 21, "state": "must_fix", "severity": "high", "title": "A settings file with secrets can be downloaded", "reason": "Common names of .env files. A match needs a line that looks like a key or password." },
+    { "id": "aws-credentials", "requests": 1, "state": "must_fix", "severity": "high", "title": "A file with Amazon cloud keys can be downloaded", "reason": "One file. It holds keys in plain text." },
+    { "id": "npmrc-authtoken", "requests": 1, "state": "must_fix", "severity": "high", "title": "A file with an npm token can be downloaded", "reason": "One file. A match needs a token." },
+    { "id": "htpasswd-detection", "requests": 1, "state": "must_fix", "severity": "high", "title": "A file with password hashes can be downloaded", "reason": "One file. A match needs a hash." },
+    { "id": "sftp-credentials-exposure", "requests": 2, "state": "must_fix", "severity": "high", "title": "A file with an upload password can be downloaded", "reason": "Two editor files that hold server passwords." },
+    { "id": "rails-database-config", "requests": 1, "state": "must_fix", "severity": "high", "title": "The Ruby on Rails database settings can be downloaded", "reason": "One file that can hold the database password." },
+    { "id": "appsettings-file-disclosure", "requests": 2, "state": "must_fix", "severity": "high", "title": "The .NET settings file can be downloaded", "reason": "Two files. A match needs a database connection." },
+    { "id": "docker-compose-config", "requests": 7, "state": "must_fix", "severity": "medium", "title": "The Docker Compose file can be downloaded", "reason": "Common file names. The file shows internal services and often passwords." },
+    { "id": "mysql-dump", "requests": 21, "state": "must_fix", "severity": "critical", "title": "A copy of the database can be downloaded", "reason": "Common names of database copies. Reads at most the first 3,000 bytes." },
+    { "id": "wordpress-db-backup-listing", "requests": 1, "state": "must_fix", "severity": "critical", "title": "WordPress database backups are listed for everyone", "reason": "One folder page. No backup is opened." },
+    { "id": "ds-store-file", "requests": 1, "state": "recommended", "severity": "low", "title": "A macOS folder file shows hidden file names", "reason": "One small file. A match needs its exact file format." },
+    { "id": "apache-server-status", "requests": 2, "state": "recommended", "severity": "medium", "title": "The Apache status page is open to everyone", "reason": "Two built-in pages that show addresses of visitors." },
+    { "id": "debug-vars", "requests": 1, "state": "recommended", "severity": "low", "title": "Internal Go measurements are open to everyone", "reason": "One built-in page." },
+    { "id": "laravel-log-file", "requests": 1, "state": "must_fix", "severity": "high", "title": "The Laravel log file can be downloaded", "reason": "One file. Logs often hold private data." },
+    { "id": "access-log-file", "requests": 4, "state": "must_fix", "severity": "medium", "title": "A visitor log can be downloaded", "reason": "Common file names. The log holds addresses of visitors." },
+    { "id": "elmah-log-file", "requests": 2, "state": "must_fix", "severity": "high", "title": "The .NET error log is open to everyone", "reason": "One built-in page under two names. It can show login cookies." },
+    { "id": "trace-axd-expose", "requests": 1, "state": "recommended", "severity": "medium", "title": "The ASP.NET trace page is on", "reason": "One built-in page." },
+    { "id": "laravel-debugbar-exposure", "requests": 1, "state": "must_fix", "severity": "high", "title": "The Laravel debug bar is open to everyone", "reason": "One built-in page. It shows requests of other visitors." },
+    { "id": "springboot-env", "requests": 4, "state": "must_fix", "severity": "high", "title": "The Spring Boot settings page is open to everyone", "reason": "One built-in page under four names." },
+    { "id": "django-debug-config-enabled", "requests": 1, "state": "must_fix", "severity": "medium", "title": "Django runs in debug mode", "reason": "One page that does not exist, to read the error message." }
+  ],
+  "leftOut": [
+    { "id": "phpinfo-files", "reason": "Opens guesses such as /test.php and /temp.php, which could run something on the site." },
+    { "id": "zip-backup-files", "reason": "Sends 1,305 requests." },
+    { "id": "springboot-heapdump", "reason": "Would download the memory of the server, with private data." },
+    { "id": "django-debug-exposure", "reason": "Sends a POST request." },
+    { "id": "symfony-profiler", "reason": "Opens many guessed .php addresses." },
+    { "id": "webpack-sourcemap-disclosure", "reason": "Works only when the start page is a script. Abhay looks for source maps itself." }
+  ]
+}

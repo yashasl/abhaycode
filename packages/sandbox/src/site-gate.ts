@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { AbhayError, type SiteScanLimits } from "@abhay/core";
 import { disallowedReason } from "@abhay/website";
+import { TEMPLATE_FOLDER } from "@abhay/website/tools";
 import { type DockerSession, ensureImage, isRunning, NODE_IMAGE, requireIsolatedNetworks } from "./docker.ts";
 import { GATE_READY_FILE, type GateConfig } from "./site-gate-runner.ts";
 
@@ -57,6 +58,7 @@ export async function openSiteGate(
   try {
     for (const file of TOOLS) await cp(path.join(import.meta.dirname, file), path.join(staging, file));
     for (const [name, source] of Object.entries(LIBRARY_FILES)) await cp(source, path.join(staging, name));
+    await cp(TEMPLATE_FOLDER, path.join(staging, "nuclei"), { recursive: true });
     await session.copyIn(volume, staging, "tools");
   } finally {
     await rm(staging, { recursive: true, force: true });

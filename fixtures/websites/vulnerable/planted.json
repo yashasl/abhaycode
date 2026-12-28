@@ -14,5 +14,11 @@
   { "check": "secrets", "problem": "A payment key in a public script", "state": "must_fix", "phase": 3 },
   { "check": "end_of_support", "problem": "PHP 7.4", "state": "recommended", "phase": 3 },
   { "check": "versions", "problem": "X-Powered-By shows a version", "state": "information", "phase": 3 },
-  { "check": "exposed_files", "problem": "/.git/config can be downloaded", "state": "must_fix", "phase": 4 }
+  { "check": "exposed_files", "problem": "/.git/config can be downloaded", "state": "must_fix", "phase": 4 },
+  { "check": "exposed_files", "problem": "/docker-compose.yml can be downloaded", "state": "must_fix", "phase": 4 },
+  { "check": "certificate", "problem": "The certificate comes from an unknown authority", "state": "must_fix", "phase": 4 },
+  { "check": "page_content", "problem": "/products shows a PHP error with internal details", "state": "recommended", "phase": 4 },
+  { "check": "source_maps", "problem": "The source map of the main script is public", "state": "information", "phase": 4 },
+  { "check": "security_txt", "problem": "There is no security.txt", "state": "information", "phase": 4 },
+  { "check": "technologies", "problem": "WordPress and PHP can be recognized", "state": "information", "phase": 4 }
 ]

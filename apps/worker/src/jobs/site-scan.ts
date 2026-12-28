@@ -21,7 +21,7 @@ export async function runSiteScan(context: WorkerContext, active: ActiveJobs, id
       );
     }, STOP_CHECK_MS);
     const signal = AbortSignal.any([projectSignal, stop.signal]);
-    const testOnly = context.testOnlySiteAddress ? { allowedAddress: context.testOnlySiteAddress } : {};
+    const testOnly = context.testOnlySiteAddress ? { allowedAddress: context.testOnlySiteAddress, ...(context.testOnlySiteSpeed ? { requestsPerSecond: context.testOnlySiteSpeed } : {}) } : {};
     try {
       const { count } = await db.siteScan.updateMany({ where: { id, status: { in: ["queued", "running"] }, stopRequestedAt: null }, data: { status: "running", startedAt: new Date() } });
       if (count === 0) {

@@ -18,7 +18,8 @@ export default defineConfig({
           name: "docker",
           include: ["{apps,packages}/**/*.docker.test.ts"],
           exclude,
-          testTimeout: 180_000,
+          // A whole website scan takes one to three minutes.
+          testTimeout: 300_000,
           hookTimeout: 180_000,
           maxWorkers: 3,
         },
@@ -29,7 +30,7 @@ export default defineConfig({
           name: "integration",
           include: ["{apps,packages}/**/*.int.test.ts"],
           exclude,
-          testTimeout: 240_000,
+          testTimeout: 300_000,
           hookTimeout: 120_000,
           // Each file has its own database, worker name and folder.
           maxWorkers: 3,

@@ -128,7 +128,7 @@ test("works with the keyboard and on a small screen", async ({ page }) => {
 });
 
 test("proves a website, scans it only after a confirmation, stops a scan and reads the results of the next", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const errors = collectErrors(page);
   await page.goto("/");
   await page.getByRole("link", { name: "Sample project" }).click();
@@ -153,7 +153,7 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   await page.getByRole("link", { name: "shop.example.com" }).click();
   await page.getByLabel("I own this site or have the owner's written permission").check();
   await page.getByRole("button", { name: "Start the scan" }).click();
-  await expect(page.getByRole("heading", { name: "Must fix" })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole("heading", { name: "Must fix" })).toBeVisible({ timeout: 180_000 });
   await expect(page.getByText(/Checked on .* with Abhay 2\.0\. \d+ pages checked, \d+ skipped\. Automatic checks can miss problems/)).toBeVisible();
   for (const heading of ["Recommended", "Information", "Passed", "Could not test", "Not checked"]) await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
   const secret = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /A secret key is in a public file/ }) });

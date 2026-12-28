@@ -70,7 +70,7 @@ async function provenSite(host: string): Promise<{ id: string; proofId: string }
   return { id: added.id, proofId: proof.id };
 }
 async function until(id: string, ready: (scan: SiteScan) => boolean): Promise<SiteScan> {
-  for (const end = Date.now() + 40_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) {
+  for (const end = Date.now() + 200_000; Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 100))) {
     const scan = await db.siteScan.findUniqueOrThrow({ where: { id } });
     if (ready(scan)) return scan;
   }
@@ -79,15 +79,19 @@ async function until(id: string, ready: (scan: SiteScan) => boolean): Promise<Si
 const ended = (scan: SiteScan) => scan.endedAt !== null;
 
 it("needs the confirmation, then reads the site gently and leaves nothing behind", async () => {
+  siteLog();
   const { id } = await provenSite("good.example.com");
   await expect(requestSiteScan(db, queue, id, { level: "safe", confirmed: false })).rejects.toThrow(/Confirm/);
   const { id: scanId } = await requestSiteScan(db, queue, id, { level: "safe", confirmed: true });
   await expect(requestSiteScan(db, queue, id, { level: "safe", confirmed: true })).rejects.toThrow(/already running/);
-  expect(await until(scanId, ended)).toMatchObject({ status: "completed", address: siteIp, requests: 6, pagesChecked: 1, reason: null });
-
-  const seen = siteLog();
+  // This scan has the normal speed. The first requests are enough to see it, and the last test has a whole scan.
+  const seen: ReturnType<typeof siteLog> = [];
+  for (const end = Date.now() + 40_000; seen.length < 5 && Date.now() < end; await new Promise((resolve) => setTimeout(resolve, 200))) seen.push(...siteLog());
+  await stopSiteScan(db, scanId);
+  expect(await until(scanId, ended)).toMatchObject({ status: "stopped", address: siteIp });
+  siteLog();
   // robots.txt, three times the start page to learn its normal speed, https, and one question as a made-up website.
-  expect(seen.map(({ method, url, host }) => `${method} ${host}${url}`)).toEqual(["GET good.example.com/robots.txt", ...Array(4).fill("GET good.example.com/")]);
+  expect(seen.slice(0, 5).map(({ method, url, host }) => `${method} ${host}${url}`)).toEqual(["GET good.example.com/robots.txt", ...Array(4).fill("GET good.example.com/")]);
   expect(seen[0]?.agent).toMatch(/^Abhay\/2\.0 \(\+https:\S+; scan [0-9a-f]{12}\)$/);
   for (const [index, request] of seen.entries()) if (index > 0) expect(request.at - (seen[index - 1]?.at ?? 0)).toBeGreaterThanOrEqual(450);
   expect(await listOwnerResources(owner)).toEqual([]);
@@ -137,16 +141,22 @@ it("saves the results without any secret", async () => {
   const before = siteIp;
   siteIp = practice.address;
   context.testOnlySiteAddress = practice.address;
+  context.testOnlySiteSpeed = 10;
   try {
     const { id: scanId } = await requestSiteScan(db, queue, id, { level: "safe", confirmed: true, followRobots: false });
     await until(scanId, ended);
     const saved = await db.siteScan.findUniqueOrThrow({ where: { id: scanId }, include: { checks: true, findings: { orderBy: { position: "asc" } } } });
-    expect(saved).toMatchObject({ status: "completed", followRobots: false });
+    expect(saved).toMatchObject({ status: "completed", followRobots: false, address: practice.address, reason: null });
     expect(saved.checks).toHaveLength(SITE_CHECK_IDS.length);
     expect(saved.findings[0]).toMatchObject({ state: "must_fix", severity: "high" });
     expect(saved.findings.some((finding) => finding.check === "secrets")).toBe(true);
     expect(saved.tools).toContain("Retire.js 6.1.3");
-    expect(practice.log().some((request) => request.url === "/private/report")).toBe(true);
+    const log = practice.log();
+    expect(log.some((request) => request.url === "/private/report")).toBe(true);
+    expect(saved.requests).toBeGreaterThanOrEqual(log.length);
+    expect(saved.requests - log.length).toBeLessThanOrEqual(7);
+    expect(saved.findings.filter((finding) => finding.check === "exposed_files")).toHaveLength(2);
+    expect(saved.pagesChecked).toBeGreaterThan(3);
     // The whole database and everything the worker printed, not only the scan.
     const tables = await db.$queryRaw<{ name: string }[]>`SELECT quote_ident(table_schema) || '.' || quote_ident(table_name) AS name FROM information_schema.tables WHERE table_type = 'BASE TABLE' AND table_schema NOT IN ('pg_catalog', 'information_schema')`;
     let dump = "";
@@ -158,6 +168,7 @@ it("saves the results without any secret", async () => {
   } finally {
     siteIp = before;
     context.testOnlySiteAddress = before;
+    delete context.testOnlySiteSpeed;
     await practice.stop();
   }
 });

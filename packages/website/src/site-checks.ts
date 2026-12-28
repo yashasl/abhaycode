@@ -8,6 +8,7 @@ import parserModule from "csp_evaluator/dist/parser.js";
 import type { DnsFacts } from "./site-dns.ts";
 import { type LibraryReport, MADE_UP_ORIGIN, type SitePage, type SiteReport } from "./site-report.ts";
 import type { SiteSecret } from "./site-secrets.ts";
+import { type ReviewedTemplate, type TestsslEntry, ZAP_RULES, ZAP_SAME, type ZapAlert } from "./site-tools.ts";
 
 /**
  * The checks work only on the report of the downloader, on DNS records and on the results of the other tools.
@@ -410,4 +411,85 @@ export function checkDns(facts: DnsFacts | { unknown: string }): Outcome {
   parts.push(caa === undefined ? notTested("caa", failed) : outcome("caa", caa ? [] : [finding("caa", { state: "recommended", severity: "low", confidence: "confirmed", key: ["missing"], title: "Any company may issue a certificate for your domain", detail: "There is no CAA record.", evidence: { address: domain } })]));
   parts.push(signed === undefined ? notTested("dnssec", failed) : outcome("dnssec", signed ? [] : [finding("dnssec", { state: "information", confidence: "confirmed", key: ["missing"], title: "The DNS answers are not signed", detail: "Many safe sites do not use DNSSEC. It is an extra protection.", evidence: { address: domain } })]));
   return joinOutcomes(parts);
+}
+
+// ---- Private files, encryption, software and page content ----
+
+export function checkExposedFiles(matches: { id: string; address: string }[], reviewed: ReviewedTemplate[], requests: number, tool: string, problem?: string): Outcome {
+  const findings = matches.flatMap(({ id, address }) => {
+    const template = reviewed.find((entry) => entry.id === id);
+    if (!template) return [];
+    return [finding("exposed_files", { state: template.state, severity: template.severity, confidence: "likely", key: [id, address], tool, title: template.title, detail: "Abhay looked only if the file is there, and saved nothing from it.", evidence: { address: clean(address), method: "GET" } })];
+  });
+  // What was found stays, even when a later part failed. Without a finding, a part is never enough for "passed".
+  if (problem && findings.length === 0) return notTested("exposed_files", problem, tool);
+  return outcome("exposed_files", findings, { tool, note: problem ? `Not every address could be asked for: ${problem}` : `Abhay asked for a list of ${requests} known addresses. Files with other names can be missed.` });
+}
+
+export function checkTls(entries: TestsslEntry[], address: string, tool: string): Outcome {
+  const get = (id: string) => entries.filter((entry) => entry.id === id);
+  const offered = (id: string) => get(id).some((entry) => /^(?:offered|supported)/i.test(entry.finding.trim()));
+  const known = (id: string) => get(id).length > 0;
+  const make = (check: "tls" | "certificate", key: string, state: SiteFindingState, severity: Severity | undefined, title: string, detail: string) =>
+    finding(check, { state, ...(severity ? { severity } : {}), confidence: "confirmed", key: [key], tool, title, detail, evidence: { address } });
+
+  const tls: SiteFindingResult[] = [];
+  const old = [["SSLv2", "SSL 2"], ["SSLv3", "SSL 3"]].filter(([id = ""]) => offered(id)).map(([, name]) => name);
+  if (old.length > 0) tls.push(make("tls", "ssl", "must_fix", "high", `The server accepts broken encryption (${old.join(", ")})`, "These versions can be broken. No current browser needs them."));
+  const aging = [["TLS1", "TLS 1.0"], ["TLS1_1", "TLS 1.1"]].filter(([id = ""]) => offered(id)).map(([, name]) => name);
+  if (aging.length > 0) tls.push(make("tls", "old-tls", "recommended", "medium", `The server accepts old encryption (${aging.join(", ")})`, "Current browsers no longer use these versions. Turn them off, unless you must support very old devices."));
+  const weak = [["cipherlist_NULL", "no encryption"], ["cipherlist_aNULL", "no proof of identity"], ["cipherlist_EXPORT", "export methods"], ["cipherlist_LOW", "very short keys"]].filter(([id = ""]) => offered(id)).map(([, name]) => name);
+  if (weak.length > 0) tls.push(make("tls", "weak", "must_fix", "high", "The server accepts very weak encryption methods", `Accepted: ${weak.join(", ")}.`));
+  if (offered("cipherlist_3DES_IDEA")) tls.push(make("tls", "3des", "recommended", "low", "The server accepts an outdated encryption method (3DES)", "Turn it off. Current browsers do not need it."));
+  if (known("FS") && !offered("FS")) tls.push(make("tls", "fs", "recommended", "medium", "Recorded traffic could be read later", "The server offers no forward secrecy. Whoever steals its key can also read older traffic."));
+  if (known("TLS1_3") && !offered("TLS1_3")) tls.push(make("tls", "tls13", "information", undefined, "The server does not offer TLS 1.3", "TLS 1.2 is still safe. TLS 1.3 is faster and simpler."));
+
+  const certificate: SiteFindingResult[] = [];
+  const chain = get("cert_chain_of_trust");
+  const bad = chain.find((entry) => !/^passed/i.test(entry.finding.trim()));
+  if (bad) certificate.push(make("certificate", "chain", "must_fix", "high", "Browsers do not trust the certificate", clean(bad.finding, 200)));
+  const name = get("cert_trust").find((entry) => /not match/i.test(entry.finding));
+  if (name) certificate.push(make("certificate", "name", "must_fix", "high", "The certificate is for another name", "Its names do not include the name of this site."));
+  const ends = clean(get("cert_notAfter")[0]?.finding ?? "", 60);
+  const expiry = get("cert_expirationStatus")[0];
+  if (expiry && /^expired/i.test(expiry.finding.trim())) certificate.push(make("certificate", "expired", "must_fix", "high", "The certificate has expired", `It ended on ${ends}.`));
+  else if (expiry && /^(?:medium|high|critical)$/i.test(expiry.severity)) certificate.push(make("certificate", "soon", "recommended", "medium", "The certificate ends soon", `It ends on ${ends}. Check that it is renewed by itself.`));
+  if ([...get("cert_keySize"), ...get("cert_signatureAlgorithm")].some((entry) => /^(?:medium|high|critical)$/i.test(entry.severity))) certificate.push(make("certificate", "weak", "must_fix", "medium", "The certificate uses a weak key or signature", "Ask for a new certificate with an RSA key of at least 2048 bits or an EC key."));
+
+  return joinOutcomes([
+    known("TLS1_2") && known("cipherlist_NULL") ? outcome("tls", tls, { tool }) : notTested("tls", "testssl.sh gave no complete answer.", tool),
+    chain.length > 0 && expiry && get("cert_trust").length > 0 ? outcome("certificate", certificate, { tool }) : notTested("certificate", "testssl.sh gave no complete answer.", tool),
+  ]);
+}
+
+export function checkTechnologies(names: string[], tool: string): Outcome {
+  if (names.length === 0) return outcome("technologies", [], { tool, note: "The start page gives away no known software." });
+  return outcome("technologies", [finding("technologies", { state: "information", confidence: "needs_checking", key: ["list"], tool, title: `The start page shows ${names.length} known ${names.length === 1 ? "technology" : "technologies"}`, detail: "The list is a guess from typical signs and can be wrong.", evidence: { address: "/", extract: clean(names.join(", "), 1000) } })], { tool });
+}
+
+/** Adds what ZAP found in the downloaded pages. Rules that repeat one of our checks only name ZAP beside our own finding. */
+export function checkPageContent(alerts: ZapAlert[], origin: string, tool: string): Outcome & { also: Set<SiteCheckId> } {
+  const also = new Set<SiteCheckId>();
+  const findings = alerts.flatMap(({ rule, addresses }) => {
+    const same = Object.hasOwn(ZAP_SAME, rule) ? ZAP_SAME[rule] : undefined;
+    if (same) also.add(same);
+    const known = Object.hasOwn(ZAP_RULES, rule) ? ZAP_RULES[rule] : undefined;
+    if (!known) return [];
+    const paths = [...new Set(addresses.map((address) => URL.parse(address)).filter((url) => url?.origin === origin).map((url) => url?.pathname ?? "/"))].sort();
+    return [finding("page_content", { ...known, confidence: "needs_checking", key: [rule], tool, evidence: { address: clean(paths[0] ?? "/"), method: "GET", pages: Math.max(1, paths.length), ...(paths.length > 1 ? { extract: clean(`Also on ${paths.slice(1, 6).join(", ")}`) } : {}) } })];
+  });
+  return { ...outcome("page_content", findings, { tool }), also };
+}
+
+export function checkOwnFiles(report: SiteReport): Outcome {
+  const contact = report.securityTxt;
+  const maps = report.sourceMaps;
+  return joinOutcomes([
+    contact === undefined ? notTested("security_txt", "The file could not be asked for.") : outcome("security_txt", contact === "good" ? [] : [
+      finding("security_txt", { state: "information", confidence: "confirmed", key: [contact], title: contact === "missing" ? "There is no security.txt" : contact === "expired" ? "The security.txt has expired" : "The security.txt has no end date", detail: contact === "missing" ? "People who find a problem do not know whom to tell." : "Add a new Expires line, so people know that the contact is still right.", evidence: { address: "/.well-known/security.txt", method: "GET" } }),
+    ]),
+    report.scripts.length === 0 ? notTested("source_maps", "No scripts of the site itself could be read.") : outcome("source_maps", maps.length === 0 ? [] : [
+      finding("source_maps", { state: "information", confidence: "confirmed", key: ["public"], title: "The original source code of scripts can be downloaded", detail: `Found for ${maps.length} ${maps.length === 1 ? "script" : "scripts"}. Check that the code holds nothing private.`, evidence: { address: clean(maps[0] ?? ""), method: "GET" } }),
+    ]),
+  ]);
 }
