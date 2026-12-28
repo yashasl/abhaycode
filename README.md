@@ -46,6 +46,10 @@ npm run abhay -- check-site <address>
 4. Open a result to read what it means, what Abhay saw and how to fix it. If it is not a problem, dismiss it with a reason, and later scans remember that.
 5. **All results in one list** on the project page shows the problems of your code and your websites together.
 
+6. Scan the code of the project too. Then each website result shows where it comes from in your code, for example `src/app.js:8`, and how sure Abhay is. If the place is wrong, choose the right one yourself.
+7. For headers, cookies and the setting for other websites (CORS), choose **Fix this in the code**. You review the change as for every other fix. Abhay then starts your app without internet, with and without the change, and repeats the website check on both.
+8. Put the new version online and choose **Check again**. Only this check of the live website can say "No longer found on the site".
+
 Every result has an explanation from Abhay itself. You can also ask an AI to explain one in more detail. Abhay first shows exactly what is sent, and asks for your agreement for that website. The name of the website, cookies and whole pages are never sent. The evidence of a scan is deleted after 90 days, or after 30 or 7 if you choose so.
 
 This needs Docker 28 or newer. A scan sends at most 2 requests each second, reads at most 50 pages and follows `robots.txt`. Only the encryption check is faster: it opens up to 5 short connections each second, for less than a minute on most sites. A scan of a small site takes about 2 to 3 minutes and sends about 100 requests. It checks:
