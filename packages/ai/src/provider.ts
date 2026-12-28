@@ -1,6 +1,10 @@
+import type { z } from "zod";
+
 export interface AiRequest {
   system: string;
   user: string;
+  /** The structure that the answer must have. Without it, the one for explanations and fixes of code. */
+  schema?: z.ZodType;
   signal?: AbortSignal;
 }
 

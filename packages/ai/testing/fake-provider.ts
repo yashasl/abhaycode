@@ -32,9 +32,12 @@ const answer = (edits: { file: string; find: string; replace: string }[]) => ({
   edits,
 });
 
+const SITE_ANSWER = { summary: "Your website shows something that visitors should not see.", impact: "Someone could use it to learn more about your site.", steps: ["Open the settings of your hosting provider.", "Change the setting and scan again."], uncertainty: "I have only seen this one finding." };
+
 /** Correct fixes for some findings in fixtures/express-sample, chosen by the rule in the request. */
 export function sampleProjectProvider(): FakeProvider {
   return new FakeProvider((request) => {
+    if (request.user.startsWith("Website finding.")) return SITE_ANSWER;
     const rule = /- Rule: (\S+)/.exec(request.user)?.[1];
     if (rule === "sql-injection") {
       const file = "src/users.js";

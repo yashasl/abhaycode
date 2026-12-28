@@ -26,7 +26,7 @@ export class AnthropicProvider implements AiProvider {
     });
   }
 
-  async complete({ system, user, signal }: AiRequest): Promise<AiResponse> {
+  async complete({ system, user, signal, schema = answerSchema }: AiRequest): Promise<AiResponse> {
     try {
       const message = await this.#client.messages.create(
         {
@@ -34,7 +34,7 @@ export class AnthropicProvider implements AiProvider {
           max_tokens: 16_000,
           system,
           messages: [{ role: "user", content: user }],
-          output_config: { format: zodOutputFormat(answerSchema) },
+          output_config: { format: zodOutputFormat(schema) },
         },
         { signal },
       );

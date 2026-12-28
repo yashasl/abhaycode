@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./site-message": "./src/site-message.ts",
     "./testing": "./testing/fake-provider.ts"
   },
   "dependencies": {
