@@ -8,6 +8,9 @@ import * as project from "../src/app/api/projects/[id]/route.ts";
 import * as projectScans from "../src/app/api/projects/[id]/scans/route.ts";
 import * as scan from "../src/app/api/scans/[id]/route.ts";
 import * as findings from "../src/app/api/scans/[id]/findings/route.ts";
+import * as siteFindingDismiss from "../src/app/api/site-findings/[id]/dismiss/route.ts";
+import * as siteExplanations from "../src/app/api/site-findings/[id]/explanations/route.ts";
+import * as site from "../src/app/api/sites/[id]/route.ts";
 import * as verification from "../src/app/api/verifications/[id]/route.ts";
 
 type Handler = (request: Request, options?: { params: Promise<{ id?: string }> }) => Promise<Response>;
@@ -23,6 +26,9 @@ const ROUTES: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/fixes\/([^/]+)\/verifications$/, verifications],
   [/^\/api\/fixes\/([^/]+)\/pull-request$/, pullRequest],
   [/^\/api\/verifications\/([^/]+)$/, verification],
+  [/^\/api\/site-findings\/([^/]+)\/dismiss$/, siteFindingDismiss],
+  [/^\/api\/site-findings\/([^/]+)\/explanations$/, siteExplanations],
+  [/^\/api\/sites\/([^/]+)$/, site],
 ];
 
 export interface ApiResult {

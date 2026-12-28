@@ -1,4 +1,4 @@
-import { DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, PROOF_METHODS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
+import { DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, KEEP_DAYS, PROOF_METHODS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
 import { z } from "zod";
 
 export const newSiteSchema = z.strictObject({
@@ -14,6 +14,10 @@ export const siteScanSchema = z.strictObject({ level: z.literal("safe"), confirm
 export const newProjectSchema = z.union([z.strictObject({ repositoryUrl: z.string().max(300) }), z.strictObject({ sample: z.literal(true) })]);
 
 export const dismissSchema = z.strictObject({ reason: z.string().trim().min(3, "Give a reason of at least 3 characters.").max(1000).transform(showHiddenCharacters) });
+
+export const siteSettingsSchema = z.strictObject({ keepDays: z.literal(KEEP_DAYS) });
+
+export const siteExplanationSchema = z.strictObject({ consent: z.boolean().default(false) });
 
 export const fixRequestSchema = z.strictObject({ consent: z.boolean().default(false) });
 

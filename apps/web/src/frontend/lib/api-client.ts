@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
 /** Calls the API and returns the answer, or throws an error with a message for the user. */
-export async function callApi<T>(method: "POST" | "DELETE", path: string, body: object = {}): Promise<T> {
+export async function callApi<T>(method: "POST" | "PATCH" | "DELETE", path: string, body: object = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });

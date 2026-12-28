@@ -20,7 +20,7 @@ if (existsSync(envFile)) {
 
 export default {
   turbopack: { root },
-  transpilePackages: ["@abhay/core", "@abhay/db", "@abhay/github", "@abhay/website"],
+  transpilePackages: ["@abhay/ai", "@abhay/core", "@abhay/db", "@abhay/github", "@abhay/website"],
   serverExternalPackages: ["pg-boss", "pg", "@prisma/client", "@prisma/adapter-pg"],
   poweredByHeader: false,
   devIndicators: false,

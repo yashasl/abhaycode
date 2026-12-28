@@ -5,7 +5,9 @@ import { AutoRefresh } from "#frontend/components/auto-refresh.tsx";
 import { StopSiteScan } from "#frontend/components/site-actions.tsx";
 import { SiteResults } from "#frontend/components/site-results.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
-import { formatTime, SITE_SCAN_STATUS } from "#frontend/lib/format.ts";
+import { count, formatDuration, formatTime, SITE_SCAN_STATUS } from "#frontend/lib/format.ts";
+
+const runningFor = (start: Date): number => Math.max(0, Date.now() - start.getTime());
 
 export default async function SiteScanPage({ params }: { params: Promise<{ id: string }> }) {
   const scan = await loadRecord(params, getSiteScan);
@@ -22,13 +24,16 @@ export default async function SiteScanPage({ params }: { params: Promise<{ id: s
         <div role="status" className="mb-6">
           <AutoRefresh />
           <Notice tone="low" title={scan.stopRequestedAt ? "Stopping the scan" : scan.status === "queued" ? "Waiting to start" : "The scan is running"}>
-            <p>This page updates by itself.</p>
+            {scan.progress && <p className="font-medium">{scan.progress}...</p>}
+            {scan.startedAt && <p>Running for {formatDuration(runningFor(scan.startedAt))}{scan.pagesChecked > 0 ? `, ${count(scan.pagesChecked, "page")} read` : ""}. This page updates by itself.</p>}
+            {!scan.startedAt && <p>This page updates by itself.</p>}
           </Notice>
           {!scan.stopRequestedAt && <div className="mt-4"><StopSiteScan scanId={scan.id} /></div>}
         </div>
       )}
       {scan.status === "failed" && <div className="mb-6"><Notice tone="critical" title="The scan did not finish">{scan.reason}</Notice></div>}
       {scan.status === "stopped" && <div className="mb-6"><Notice title="The scan was stopped">{scan.reason}</Notice></div>}
+      {scan.evidenceDeletedAt && <div className="mb-6"><Notice title="The evidence was deleted">It was older than you chose to keep it. Scan the website again to see current details.</Notice></div>}
       {scan.checks.length > 0 && (
         <SiteResults
           checks={scan.checks}

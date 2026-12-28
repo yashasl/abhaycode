@@ -1,4 +1,5 @@
 import type { Database } from "@abhay/db";
+import { mergeResults, type ProjectResults } from "./results.ts";
 import type { FindingFilter } from "./requests.ts";
 
 /** Read-only queries, shared by the pages and the API. */
@@ -65,3 +66,23 @@ export const getSite = (db: Database, id: string) =>
   });
 
 export const getSiteScan = (db: Database, id: string) => db.siteScan.findUnique({ where: { id }, include: { site: { include: { project: true } }, checks: true, findings: { orderBy: { position: "asc" } } } });
+
+export const getSiteFinding = (db: Database, id: string) =>
+  db.siteFinding.findUnique({
+    where: { id },
+    include: { scan: { include: { site: { include: { project: true } } } }, explanations: { orderBy: { createdAt: "desc" }, take: 5 } },
+  });
+
+/** The newest finished scan of the code and of each website, as one list. */
+export async function getProjectResults(db: Database, projectId: string): Promise<ProjectResults> {
+  const [codeScan, sites] = await Promise.all([
+    db.scan.findFirst({ where: { projectId, status: "completed" }, orderBy: { createdAt: "desc" }, include: { findings: true } }),
+    db.site.findMany({
+      where: { projectId, deletingAt: null },
+      orderBy: { createdAt: "asc" },
+      // A scan that had to stop early also has results.
+      include: { scans: { where: { checks: { some: {} } }, orderBy: { createdAt: "desc" }, take: 1, include: { findings: { orderBy: { position: "asc" } }, checks: { where: { state: "could_not_test" } } } } },
+    }),
+  ]);
+  return mergeResults(codeScan, sites);
+}

@@ -13,6 +13,7 @@
     "start": "NEXT_TELEMETRY_DISABLED=1 next start --hostname 127.0.0.1"
   },
   "dependencies": {
+    "@abhay/ai": "1.0.0",
     "@abhay/core": "1.0.0",
     "@abhay/db": "1.0.0",
     "@abhay/website": "1.0.0",

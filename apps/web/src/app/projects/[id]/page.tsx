@@ -37,7 +37,10 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       </section>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
         <h2>Scans</h2>
-        <Link href={`/projects/${project.id}/history`}>History of decisions and results</Link>
+        <span className="flex flex-wrap gap-x-4">
+          <Link href={`/projects/${project.id}/results`}>All results in one list</Link>
+          <Link href={`/projects/${project.id}/history`}>History of decisions and results</Link>
+        </span>
       </div>
       {project.scans.length === 0 ? (
         <Empty title="No scans yet">Choose “Scan now” to look for security problems.</Empty>

@@ -6,7 +6,7 @@ import { getProject, listHistory } from "#backend/queries.ts";
 import { Empty, PageHeader } from "#frontend/components/ui.tsx";
 import { formatTime } from "#frontend/lib/format.ts";
 
-const PAGES: Record<string, string> = { scan: "scans", finding: "findings", verification: "verifications" };
+const PAGES: Record<string, string> = { scan: "scans", finding: "findings", verification: "verifications", site: "sites", "site-finding": "site-findings" };
 
 export const metadata = { title: "History" };
 
