@@ -60,6 +60,12 @@ describe("page checks", () => {
     ["end_of_support", withHeaders({ server: ["Unknown/1.2.3"] }), "could_not_test"],
   ])("%s", (check, value, expected) => expect(state(run(value), check)).toBe(expected));
 
+  it("lists one CORS problem for all pages that have it", () => {
+    const answer = (address: string) => ({ address, status: 200, allowOrigin: MADE_UP_ORIGIN, allowCredentials: true });
+    const { findings } = run(report({ cors: [answer("/"), answer("/account")] }));
+    expect(findings).toMatchObject([{ check: "cors", evidence: { address: "/", pages: 2 }, detail: expect.stringContaining("/, /account") }]);
+  });
+
   it("reports a password form on a site without encryption as serious", () => {
     const result = run(report({ pages: [page({ passwordField: true })], otherScheme: { address: "https://a.example/", status: 0 } }), "http://a.example");
     expect(result.findings[0]).toMatchObject({ check: "https", state: "must_fix", severity: "high" });

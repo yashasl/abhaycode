@@ -246,13 +246,15 @@ function checkCors(report: SiteReport): Outcome {
   const answered = report.cors.filter((answer) => answer.status > 0);
   if (answered.length === 0) return notTested("cors", "No page could be asked.");
   const open = answered.filter((answer) => answer.allowOrigin === MADE_UP_ORIGIN && answer.allowCredentials);
-  return outcome("cors", open.map((answer) =>
+  const [example] = open;
+  // It is usually one setting for the whole site, so it is one finding.
+  return outcome("cors", !example ? [] : [
     finding("cors", {
-      state: "must_fix", severity: "high", confidence: "confirmed", key: [answer.address], title: "Any website can read answers meant for a signed-in visitor",
-      detail: "The site trusted a made-up website and allowed login cookies.",
-      evidence: { address: answer.address, method: "GET", status: answer.status, headers: [{ name: "access-control-allow-origin", value: MADE_UP_ORIGIN }, { name: "access-control-allow-credentials", value: "true" }] },
+      state: "must_fix", severity: "high", confidence: "confirmed", key: ["any-origin"], title: "Any website can read answers meant for a signed-in visitor",
+      detail: `The site trusted a made-up website and allowed login cookies, on: ${open.map((answer) => clean(answer.address, 100)).join(", ")}.`,
+      evidence: { address: example.address, method: "GET", status: example.status, pages: open.length, headers: [{ name: "access-control-allow-origin", value: MADE_UP_ORIGIN }, { name: "access-control-allow-credentials", value: "true" }] },
     }),
-  ), { note: `${answered.length} ${answered.length === 1 ? "page was" : "pages were"} asked. Addresses that only scripts use were not.` });
+  ], { note: `${answered.length} ${answered.length === 1 ? "page was" : "pages were"} asked. Addresses that only scripts use were not.` });
 }
 
 // ---- Versions ----

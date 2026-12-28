@@ -8,7 +8,7 @@ import { REPOSITORY_ROOT } from "@abhay/core/node";
 import { createDatabase } from "@abhay/db";
 import { type Probe } from "@abhay/website";
 import { startWorker } from "@abhay/worker";
-import { emptyDns, startPracticeSite } from "../../packages/sandbox/test/practice-site.ts";
+import { goodDns, startPracticeSite } from "../../packages/sandbox/test/practice-site.ts";
 import { createTestDatabase } from "../support/database.ts";
 
 /** The real web app, worker, database, scanner and sandbox. Only the AI answers are prepared. */
@@ -24,7 +24,7 @@ const probe: Probe = {
   resolveTxt: async () => (await db.siteProof.findMany()).map((proof) => `abhay-verify=${proof.token}`),
   fetch: async () => ({ status: 404, body: "", truncated: false }),
 };
-const worker = await startWorker({ db, limits: loadLimits(), checkPackages: false, dataFolder, owner: "test-e2e", aiProvider: () => provider, githubToken: () => "test-token", log: console.log, siteProbe: () => probe, siteDns: () => emptyDns, testOnlySiteAddress: practice.address }, database.url);
+const worker = await startWorker({ db, limits: loadLimits(), checkPackages: false, dataFolder, owner: "test-e2e", aiProvider: () => provider, githubToken: () => "test-token", log: console.log, siteProbe: () => probe, siteDns: () => goodDns, testOnlySiteAddress: practice.address }, database.url);
 const web = spawn(process.execPath, [path.join(REPOSITORY_ROOT, "node_modules/next/dist/bin/next"), "start", "--hostname", "127.0.0.1", "--port", port], {
   cwd: path.join(REPOSITORY_ROOT, "apps/web"),
   env: { ...process.env, DATABASE_URL: database.url, AI_MODEL: "claude-test", NEXT_TELEMETRY_DISABLED: "1" },
