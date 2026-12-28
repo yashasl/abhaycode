@@ -36,6 +36,10 @@ export const siteReportSchema = z.object({
   /** The same start page over the other scheme: http for an https site, and the reverse. */
   otherScheme: answerSchema.optional(),
   cors: z.array(z.object({ address, status: z.number().int().min(0).max(999), allowOrigin: z.string().max(1000).optional(), allowCredentials: z.boolean() })).max(20),
+  securityTxt: z.enum(["good", "missing", "expired", "incomplete"]).optional(),
+  /** Scripts whose source map can be downloaded. Nothing is kept from the map. */
+  sourceMaps: z.array(address).max(100),
+  sourceMapsTried: z.number().int().nonnegative(),
   requests: z.number().int().nonnegative(),
   normalMs: z.number().optional(),
   stopReason: z.string().max(300).optional(),

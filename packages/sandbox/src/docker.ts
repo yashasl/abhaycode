@@ -12,6 +12,17 @@ export const GITLEAKS_IMAGE = `ghcr.io/gitleaks/gitleaks:v${GITLEAKS_VERSION}@sh
 export const OSV_VERSION = "2.8.1";
 export const OSV_IMAGE = `ghcr.io/google/osv-scanner:v${OSV_VERSION}@sha256:d643fe87a1690564aad3675d994a2b602b03ac8284f54ee832b2222d0c0c2612`;
 
+export const NUCLEI_VERSION = "3.11.1";
+export const NUCLEI_IMAGE = `projectdiscovery/nuclei:v${NUCLEI_VERSION}@sha256:582d5546902e67052097cb2d07296c642d50a1afc5e44623cb038845df9a32eb`;
+export const HTTPX_VERSION = "1.13.1";
+export const HTTPX_IMAGE = `projectdiscovery/httpx:v${HTTPX_VERSION}@sha256:2dece1996bc88c191c0ec179c9fb4c8d04e3df5abb69584ee13a907ff0200360`;
+export const TESTSSL_VERSION = "3.2.5";
+export const TESTSSL_IMAGE = "ghcr.io/testssl/testssl.sh:3.2@sha256:58f2a1aeca252dbc41b2cac0b04ddda1819ffcadbc60bc873f27b29eb61692dd";
+export const ZAP_VERSION = "2.17.1";
+export const ZAP_IMAGE = `zaproxy/zap-stable:${ZAP_VERSION}@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c`;
+/** Images that only the website check needs. Together they are about 6 GB. */
+export const WEBSITE_IMAGES = [NODE_IMAGE, GITLEAKS_IMAGE, NUCLEI_IMAGE, HTTPX_IMAGE, TESTSSL_IMAGE, ZAP_IMAGE];
+
 const LABEL = "abhay.owner";
 const PROJECT_LABEL = "abhay.project";
 /** The volume is mounted here. The folder belongs to user 1000 in the Node image, so new volumes do too. */
@@ -59,6 +70,8 @@ export interface StepOptions {
   volumes?: readonly { name: string; path: string; readOnly?: boolean }[];
   workdir?: string;
   env?: Readonly<Record<string, string>>;
+  /** Replaces the program that the image starts by itself. */
+  entrypoint?: string;
   labels?: Readonly<Record<string, string>>;
   /** Name of a Docker network. The default is no network at all. */
   network?: string;
@@ -145,6 +158,7 @@ export class DockerSession {
       "--pull", "never",
       "--workdir", options.workdir ?? "/tmp",
     ];
+    if (options.entrypoint) args.push("--entrypoint", options.entrypoint);
     if (options.trustedRoot) args.push("--cap-add", options.trustedRoot.capability);
     for (const volume of options.volumes ?? []) {
       args.push("--mount", `type=volume,src=${volume.name},dst=${volume.path}${volume.readOnly ? ",readonly" : ""}`);

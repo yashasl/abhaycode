@@ -44,7 +44,15 @@ npm run abhay -- check-site <address>
 2. Prove that it is yours, with a DNS record or a small text file on the site. Abhay looks this up again before every scan.
 3. Confirm that you may test the site, and start the scan. **Stop now** ends it within seconds.
 
-This needs Docker 28 or newer. A scan sends at most 2 requests each second, reads at most 50 pages and follows `robots.txt`. It checks security headers, cookies, CORS, the redirect to HTTPS, old JavaScript libraries, keys in public files, software without security updates, and the DNS records for email and certificates.
+This needs Docker 28 or newer. A scan sends at most 2 requests each second, reads at most 50 pages and follows `robots.txt`. Only the encryption check is faster: it opens up to 5 short connections each second, for less than a minute on most sites. A scan of a small site takes about 2 to 3 minutes and sends about 100 requests. It checks:
+
+- the certificate, the encryption settings and the redirect to HTTPS
+- private files that everyone can open, from a list of 80 known addresses such as `.env`, `.git` and database copies
+- security headers, cookies, CORS, error messages and other signs of problems inside pages
+- old JavaScript libraries, keys in public files and software without security updates
+- the DNS records for email and certificates, and `security.txt`
+
+The first scan downloads about 6 GB of scanners. To do that earlier, run `npm run images -- website`. The [list of tools and data](THIRD_PARTY.md) has every version and licence.
 
 ## How the code is organized
 
@@ -99,7 +107,8 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 - Containers share the kernel of your computer. A virtual machine would isolate more strongly.
 - The automatic tests use prepared AI and GitHub answers. Real requests were tried by hand with Google Gemini and a test repository, not with Anthropic.
 
-- The website check reads only pages that a visitor sees without signing in. It sends no forms and does not test the server behind the pages. It does not check the certificate, the encryption settings or exposed files yet.
+- The website check reads only pages that a visitor sees without signing in. It sends no forms and does not test the server behind the pages. Private files are found only at known addresses, and the recognized software is a guess.
+- The encryption check looks at settings. It does not try known attacks on them, such as Heartbleed.
 - The website check recognizes a login cookie by its name, and a library by its text or address. Both can be wrong, and libraries packed into other files can be missed.
 - The dates and library problems for the website check are saved in `packages/website/data`. Refresh them with `node scripts/update-website-data.ts`.
 - Proof of ownership was tested with practice websites only, not yet with a real domain.

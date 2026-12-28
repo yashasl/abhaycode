@@ -8,7 +8,7 @@ const GOOD = {
   "x-content-type-options": ["nosniff"], "referrer-policy": ["no-referrer"], "content-type": ["text/html"],
 };
 const page = (change: Partial<SitePage> = {}): SitePage => ({ address: "/", status: 200, html: true, headers: GOOD, cookies: [], metaPolicies: [], passwordField: false, outsideScripts: [], insecureParts: [], ...change });
-const report = (change: Partial<SiteReport> = {}): SiteReport => ({ pages: [page()], scripts: [], skipped: [], skippedPages: 0, otherScheme: { address: "http://a.example/", status: 301, location: "https://a.example/" }, cors: [{ address: "/", status: 200, allowCredentials: false }], requests: 5, ...change });
+const report = (change: Partial<SiteReport> = {}): SiteReport => ({ pages: [page()], scripts: [], skipped: [], skippedPages: 0, otherScheme: { address: "http://a.example/", status: 301, location: "https://a.example/" }, cors: [{ address: "/", status: 200, allowCredentials: false }], sourceMaps: [], sourceMapsTried: 0, requests: 5, ...change });
 const run = (value: SiteReport, origin = "https://a.example") => checkPages(value, origin, loadSupportData(), "2026-12-28");
 const withHeaders = (headers: Record<string, string[]>) => report({ pages: [page({ headers: { ...GOOD, ...headers } })] });
 const state = (result: ReturnType<typeof run>, check: string) => result.checks.find((entry) => entry.check === check)?.state;

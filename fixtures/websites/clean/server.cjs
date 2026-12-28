@@ -12,6 +12,7 @@ require("../listen.cjs")(__dirname, (request, response, secure) => {
   response.setHeader("x-content-type-options", "nosniff");
   response.setHeader("referrer-policy", "strict-origin-when-cross-origin");
   if (request.url === "/robots.txt") return response.end("User-agent: *\nAllow: /\n");
+  if (request.url === "/.well-known/security.txt") return response.setHeader("content-type", "text/plain").end("Contact: mailto:security@example.com\nExpires: 2099-01-01T00:00:00Z\n");
   if (request.url === "/app.js") return response.setHeader("content-type", "text/javascript").end('document.title += " - open";');
   const body = pages[request.url];
   if (!body) return response.writeHead(404, { "content-type": "text/plain" }).end("Not found");

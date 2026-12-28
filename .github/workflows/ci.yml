@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [scan, verify, hostile, update, cleanup, site-gate, site-scan, check-site]
+        suite: [scan, verify, hostile, update, cleanup, site-gate, clean.site-scan, vulnerable.site-scan, hostile.site-scan, failing.site-scan, check-site]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -34,7 +34,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run images
+      - run: npm run images ${{ contains(matrix.suite, 'site') && '-- website' || '' }}
       # The runners are small. More tests at once would run into their time limits.
       - run: npm run test:docker -- ${{ matrix.suite }}.docker --maxConcurrency=2
   integration:
@@ -49,7 +49,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npm run images
+      - run: npm run images -- website
       - run: docker compose up --detach --wait
       - run: npm run test:integration
   browser:
@@ -65,6 +65,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run images
+      - run: npm run images -- website
       - run: docker compose up --detach --wait
       - run: npm run test:e2e

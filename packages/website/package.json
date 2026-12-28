@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./checks": "./src/site-checks.ts"
+    "./checks": "./src/site-checks.ts",
+    "./tools": "./src/site-tools.ts"
   },
   "dependencies": {
     "@abhay/core": "1.0.0",

@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import https from "node:https";
 import path from "node:path";
@@ -21,6 +21,11 @@ const SAVED_BYTES = 100 * 1024 * 1024;
 const TIMEOUT_MS = 15_000;
 const START_SAMPLES = 3;
 const CORS_PAGES = 5;
+const SOURCE_MAPS = 5;
+const SOURCE_MAP_BYTES = 64 * 1024;
+/** Limits for the copy of the traffic that the passive scanner reads. */
+const TRAFFIC_BYTES = 20 * 1024 * 1024;
+const TRAFFIC_ENTRY_BYTES = 1024 * 1024;
 const MAX_WAITING = 2000;
 const MAX_LISTED = 200;
 /** Different values after "?" usually show the same page. */
@@ -48,6 +53,8 @@ export interface VisitConfig {
   madeUpOrigin: string;
   /** Folder for the saved bodies. */
   folder: string;
+  /** File for the traffic in the HAR format, for the passive scanner. */
+  traffic: string;
 }
 
 interface Answer {
@@ -130,15 +137,53 @@ export function readCookie(header: string): SitePage["cookies"][number] | undefi
   return { name: name.slice(0, 200), secure: has("secure"), httpOnly: has("httponly"), ...(sameSite ? { sameSite: sameSite.slice(0, 50) } : {}) };
 }
 
+export function readSecurityTxt(status: number, type: string, text: string, now: number): NonNullable<SiteReport["securityTxt"]> {
+  if (status !== 200 || type.toLowerCase().includes("html")) return "missing";
+  if (!/^contact:\s*\S/im.test(text)) return "missing";
+  const expires = Date.parse(/^expires:\s*(.+)$/im.exec(text)?.[1]?.trim() ?? "");
+  return Number.isNaN(expires) ? "incomplete" : expires < now ? "expired" : "good";
+}
+
+/** Writes answers in the HAR format. Only the passive scanner reads this file, and it is deleted with the other downloads. */
+function openTraffic(file: string): { add: (url: URL, answer: Answer) => void; close: () => void } {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, '{"log":{"version":"1.2","creator":{"name":"Abhay","version":"2.0"},"entries":[');
+  let size = 0;
+  let first = true;
+  return {
+    add(url, answer) {
+      const text = answer.body.length > TRAFFIC_ENTRY_BYTES ? "" : answer.body.toString("utf8");
+      if (size + text.length > TRAFFIC_BYTES) return;
+      const headers = answer.rawHeaders.flatMap((name, index) => (index % 2 === 0 && !/^(?:content-encoding|transfer-encoding|content-length)$/i.test(name) ? [{ name, value: answer.rawHeaders[index + 1] ?? "" }] : []));
+      const entry = JSON.stringify({
+        startedDateTime: new Date().toISOString(), time: answer.ms, cache: {}, timings: { send: 0, wait: answer.ms, receive: 0 },
+        request: { method: "GET", url: url.href, httpVersion: "HTTP/1.1", cookies: [], headers: [{ name: "Host", value: url.host }], queryString: [], headersSize: -1, bodySize: 0 },
+        response: { status: answer.status, statusText: http.STATUS_CODES[answer.status] ?? "Unknown", httpVersion: "HTTP/1.1", cookies: [], headers, content: { size: answer.body.length, mimeType: answer.headers["content-type"] ?? "", text }, redirectURL: answer.headers.location ?? "", headersSize: -1, bodySize: answer.body.length },
+      });
+      appendFileSync(file, (first ? "" : ",") + entry);
+      first = false;
+      size += entry.length;
+    },
+    close: () => appendFileSync(file, "]}}"),
+  };
+}
+
+/** One request to the start page, to see between other tools if the site is still well. */
+export async function measureSite(config: Pick<VisitConfig, "origin" | "userAgent">): Promise<{ status: number; ms: number }> {
+  const { status, ms } = await get(new URL("/", config.origin), config.userAgent, PAGE_BYTES);
+  return { status, ms };
+}
+
 export async function readSite(config: VisitConfig): Promise<SiteReport> {
   const started = performance.now();
   const pace = new Pace(config);
-  const report: SiteReport = { pages: [], scripts: [], skipped: [], skippedPages: 0, cors: [], requests: 0 };
+  const report: SiteReport = { pages: [], scripts: [], skipped: [], skippedPages: 0, cors: [], sourceMaps: [], sourceMapsTried: 0, requests: 0 };
   let stopReason: string | undefined;
   let failures = 0;
   let sinceMeasure = 0;
   let saved = 0;
   mkdirSync(config.folder, { recursive: true });
+  const traffic = openTraffic(config.traffic);
 
   const start = new URL("/", config.origin);
   const mask = (url: URL) => maskAddress(url, config.origin);
@@ -238,6 +283,7 @@ export async function readSite(config: VisitConfig): Promise<SiteReport> {
       const found = values(answer.rawHeaders, name);
       if (found.length > 0) headers[name] = found;
     }
+    traffic.add(url, answer);
     const type = headers["content-type"]?.[0]?.toLowerCase() ?? "";
     const html = type.includes("html") || (type === "" && /^\s*<(?:!doctype|html)/i.test(answer.body.toString("latin1", 0, 200)));
     const page: SitePage = {
@@ -306,6 +352,7 @@ export async function readSite(config: VisitConfig): Promise<SiteReport> {
   report.skippedPages += waiting.length;
   if (waiting.length > 0) for (const url of waiting.slice(0, 20)) skip(mask(url), stopReason ? "The scan stopped before this page" : "The scan reached its limit of pages");
 
+  const maps: { address: string; map: URL }[] = [];
   let number = 0;
   for (const url of scripts.values()) {
     const address = mask(url);
@@ -323,6 +370,10 @@ export async function readSite(config: VisitConfig): Promise<SiteReport> {
       if (!save(file, answer.body)) skip(address, "The scan reached its limit for saved files");
       else {
         report.scripts.push({ address, file, complete: answer.complete });
+        traffic.add(url, answer);
+        const named = /\/\/[#@]\s*sourceMappingURL=([^\s'"]{1,500})\s*$/.exec(answer.body.toString("latin1", Math.max(0, answer.body.length - 1000)))?.[1];
+        const map = named && !named.startsWith("data:") ? URL.parse(named, url) : null;
+        if (map && sameHost(map)) maps.push({ address, map });
         if (!answer.complete) skip(address, "The script was too large, too slow or damaged, so only a part was read");
       }
       await measureAgain(false);
@@ -346,7 +397,23 @@ export async function readSite(config: VisitConfig): Promise<SiteReport> {
     const allowOrigin = answer.headers["access-control-allow-origin"];
     report.cors.push({ address: page.address, status: answer.status, ...(allowOrigin ? { allowOrigin: allowOrigin.slice(0, 1000) } : {}), allowCredentials: answer.headers["access-control-allow-credentials"]?.trim() === "true" });
   }
+  for (const { address, map } of maps.slice(0, SOURCE_MAPS)) {
+    if (!allowed(map.pathname + map.search)) continue;
+    const answer = await ask(map, { limit: SOURCE_MAP_BYTES });
+    if (!answer || failed(answer)) continue;
+    report.sourceMapsTried += 1;
+    if (answer.status === 200 && /"(?:sources|mappings)"\s*:/.test(answer.body.toString("latin1"))) report.sourceMaps.push(address);
+  }
+  const contact = new URL("/.well-known/security.txt", config.origin);
+  if (allowed(contact.pathname)) {
+    const answer = await ask(contact, { limit: SOURCE_MAP_BYTES });
+    if (answer && answer.status > 0 && answer.status < 500 && answer.status !== 429) report.securityTxt = readSecurityTxt(answer.status, answer.headers["content-type"] ?? "", answer.body.toString("utf8"), Date.now());
+  }
+  traffic.close();
   return { ...report, ...(pace.normalMs === undefined ? {} : { normalMs: pace.normalMs }), ...(stopReason ? { stopReason } : {}) };
 }
 
-if (import.meta.main) console.log(JSON.stringify(await readSite(JSON.parse(process.env.VISIT_CONFIG ?? "{}") as VisitConfig)));
+if (import.meta.main) {
+  const config = JSON.parse(process.env.VISIT_CONFIG ?? "{}") as VisitConfig;
+  console.log(JSON.stringify(process.argv[2] === "measure" ? await measureSite(config) : await readSite(config)));
+}

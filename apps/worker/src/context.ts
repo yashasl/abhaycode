@@ -24,6 +24,8 @@ export interface WorkerContext {
   siteDns?: () => DnsReader;
   /** For tests only: practice sites have private addresses. main.ts never sets this. */
   testOnlySiteAddress?: string;
+  /** Requests each second to a practice site, so tests that are not about speed end sooner. */
+  testOnlySiteSpeed?: number;
   log: (message: string) => void;
   /** Called when the worker cannot continue. */
   onFatal?: () => void;

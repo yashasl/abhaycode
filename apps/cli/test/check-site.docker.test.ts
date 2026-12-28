@@ -14,7 +14,7 @@ it("checks a website after a proof, and never prints or saves the key it found",
   let printed = "";
   let token = "";
   const probe: Probe = { lookup: async () => [practice.address], resolveTxt: async () => [token], fetch: async () => ({ status: 404, body: "", truncated: false }) };
-  const context = { limits: loadLimits(), signal: new AbortController().signal, dataFolder, probe, dns: emptyDns, testOnlySiteAddress: practice.address, print: (text: string) => void (printed += text) };
+  const context = { limits: loadLimits(), signal: new AbortController().signal, dataFolder, probe, dns: emptyDns, testOnlySiteAddress: practice.address, testOnlySiteSpeed: 10, print: (text: string) => void (printed += text) };
   const options = { confirmed: true, followRobots: true, json: false };
   try {
     await checkSite("https://cli.example.com", { ...options, proof: "dns" }, context);
