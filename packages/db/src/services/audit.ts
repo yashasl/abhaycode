@@ -19,6 +19,14 @@ export const AUDIT_ACTIONS = {
   pull_request_requested: "Pull request requested",
   pull_request_opened: "Pull request opened",
   pull_request_failed: "Pull request not opened",
+  site_added: "Website added",
+  site_deleted: "Website removed",
+  site_verified: "Website ownership verified",
+  site_scan_requested: "Website scan requested",
+  site_scan_completed: "Website scan finished",
+  site_scan_stopped: "Website scan stopped",
+  site_scan_failed: "Website scan failed",
+  site_consent_given: "Agreed that the site may be tested",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 
@@ -26,7 +34,7 @@ export async function audit(
   db: Database | Transaction,
   projectId: string,
   action: AuditAction,
-  options: { person?: string; detail?: string; related?: { type: "scan" | "finding" | "fix" | "verification"; id: string } } = {},
+  options: { person?: string; detail?: string; related?: { type: "scan" | "finding" | "fix" | "verification" | "site"; id: string } } = {},
 ): Promise<void> {
   await db.auditEvent.create({
     data: {

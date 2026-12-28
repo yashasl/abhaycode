@@ -1,0 +1,15 @@
+{
+  "name": "@abhay/website",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./checks": "./src/site-checks.ts"
+  },
+  "dependencies": {
+    "@abhay/core": "1.0.0",
+    "csp_evaluator": "1.1.8",
+    "zod": "4.6.7"
+  }
+}

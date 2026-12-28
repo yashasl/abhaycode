@@ -3,6 +3,7 @@ import { providerFromSettings } from "@abhay/ai";
 import { loadLimits, publicErrorMessage } from "@abhay/core";
 import { loadEnvFile, readSetting, REPOSITORY_ROOT, requireSetting } from "@abhay/core/node";
 import { createDatabase } from "@abhay/db";
+import { createProbe } from "@abhay/website";
 import { startWorker } from "./worker.ts";
 
 const log = (message: string) => console.log(`${new Date().toISOString()} ${message}`);
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
       checkPackages: true,
       aiProvider: providerFromSettings,
       githubToken: () => requireSetting("GITHUB_TOKEN", "to open pull requests"),
+      siteProbe: createProbe,
       log,
       onFatal: () => process.exit(1),
     },

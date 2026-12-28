@@ -50,3 +50,18 @@ export const getVerification = (db: Database, id: string) =>
   });
 
 export const listHistory = (db: Database, projectId: string) => db.auditEvent.findMany({ where: { projectId }, orderBy: { createdAt: "desc" }, take: 500 });
+
+export const listProjectSites = (db: Database, projectId: string) =>
+  db.site.findMany({
+    where: { projectId, deletingAt: null },
+    orderBy: { createdAt: "asc" },
+    include: { proofs: { orderBy: { createdAt: "desc" }, take: 1 } },
+  });
+
+export const getSite = (db: Database, id: string) =>
+  db.site.findUnique({
+    where: { id },
+    include: { project: true, proofs: { orderBy: { createdAt: "desc" } }, scans: { orderBy: { createdAt: "desc" }, take: 20 } },
+  });
+
+export const getSiteScan = (db: Database, id: string) => db.siteScan.findUnique({ where: { id }, include: { site: { include: { project: true } }, checks: true, findings: { orderBy: { position: "asc" } } } });

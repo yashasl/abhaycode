@@ -57,6 +57,17 @@ Each entry gives the decision and its reason.
 - **Gemini is called without a package.** It is one request, so no dependency is needed. Redirects are refused, and the key is sent only in a header.
 - **The web app knows the name of the model,** to show the right company. It never gets the key.
 
+## Website check
+
+- **Proof before every scan.** The DNS record or file is looked up again each time, because a site can change hands. The worker checks this too, not only the web app.
+- **One exit.** Scan containers are in a network without internet. Their only way out is a gate that forwards to the one checked address and enforces the limits. It never looks up a name, so a changed DNS answer has no effect.
+- **Page bodies never reach the database.** The downloader reports only chosen headers, the names and settings of cookies, and addresses without the values after "?". The other tools read the bodies in containers without a network. Everything is deleted at the end.
+- **No HTTP Observatory.** It sends its own requests without a speed limit, follows redirects to other sites and needs a web server and a database client. Our own header checks use the pages that were already read. There is no A to F grade.
+- **A DNS record is missing only when the domain's own name server says so.** Some networks hide records. Without a clear answer, the result is "could not test".
+- **"Could not test" is never shown as passed,** and always has a reason.
+- **Links that look like they do something are not opened,** such as sign out, delete or add to cart, because a site can change data after a simple request.
+- **Slow pages are compared with the start page.** Only a slower start page means that the whole site has a problem.
+
 ## Working method
 
 - **All seven phases were built in one go.** The master prompt asks for a stop after each phase. The project owner later asked for the whole base version at once, with commits pushed to GitHub. The hand scoring of at least 30 AI fixes (phase 3) is still to be done by the owner.

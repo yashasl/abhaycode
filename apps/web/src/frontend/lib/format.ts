@@ -1,4 +1,4 @@
-import type { FindingKind, FixStatus, JobStatus, Severity, VerificationResult } from "@abhay/core";
+import type { CheckState, FindingKind, FixStatus, JobStatus, ProofStatus, Severity, SiteScanStatus, VerificationResult } from "@abhay/core";
 
 export const formatTime = (time: Date): string => time.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" });
 
@@ -38,4 +38,24 @@ export const VERIFICATION_RESULT: Record<VerificationResult, { label: string; to
   verified: { label: "Verified", tone: "good" },
   failed: { label: "Failed", tone: "critical" },
   inconclusive: { label: "Inconclusive", tone: "medium" },
+};
+
+export const CHECK_STATE: Record<CheckState, { label: string; tone: Tone }> = {
+  must_fix: { label: "Must fix", tone: "critical" },
+  recommended: { label: "Recommended", tone: "medium" },
+  information: { label: "Information", tone: "low" },
+  passed: { label: "Passed", tone: "good" },
+  could_not_test: { label: "Could not test", tone: "neutral" },
+};
+
+export const PROOF_STATUS: Record<ProofStatus, { label: string; tone: Tone }> = {
+  waiting: { label: "Not verified yet", tone: "medium" },
+  verified: { label: "Verified", tone: "good" },
+  lost: { label: "Verification lost", tone: "critical" },
+  expired: { label: "Token expired", tone: "neutral" },
+};
+
+export const SITE_SCAN_STATUS: Record<SiteScanStatus, { label: string; tone: Tone }> = {
+  ...JOB_STATUS,
+  stopped: { label: "Stopped", tone: "neutral" },
 };

@@ -1,5 +1,15 @@
-import { DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, SEVERITIES, showHiddenCharacters } from "@abhay/core";
+import { DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, PROOF_METHODS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
 import { z } from "zod";
+
+export const newSiteSchema = z.strictObject({
+  address: z.string().trim().min(1, "Enter the address of your website.").max(300),
+  environment: z.enum(SITE_ENVIRONMENTS).optional(),
+});
+
+export const proofSchema = z.strictObject({ method: z.enum(PROOF_METHODS) });
+
+/** Only safe checks exist so far. */
+export const siteScanSchema = z.strictObject({ level: z.literal("safe"), confirmed: z.boolean().default(false), followRobots: z.boolean().default(true) });
 
 export const newProjectSchema = z.union([z.strictObject({ repositoryUrl: z.string().max(300) }), z.strictObject({ sample: z.literal(true) })]);
 

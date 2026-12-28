@@ -1,10 +1,12 @@
 import Link from "next/link";
+import { getDatabase } from "#backend/connections.ts";
 import { loadRecord } from "#backend/page-data.ts";
-import { getProject } from "#backend/queries.ts";
+import { getProject, listProjectSites } from "#backend/queries.ts";
 import { AutoRefresh } from "#frontend/components/auto-refresh.tsx";
 import { DeleteProject, ScanButton } from "#frontend/components/project-actions.tsx";
+import { AddSite } from "#frontend/components/site-actions.tsx";
 import { Badge, Empty, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
-import { count, formatTime, JOB_STATUS, shortCommit } from "#frontend/lib/format.ts";
+import { count, formatTime, JOB_STATUS, PROOF_STATUS, shortCommit } from "#frontend/lib/format.ts";
 
 export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
   const project = await loadRecord(params, getProject);
@@ -18,6 +20,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
     );
   }
   const scanning = project.scans.some((scan) => scan.status === "queued" || scan.status === "running");
+  const sites = await listProjectSites(getDatabase(), project.id);
   return (
     <>
       <PageHeader title={project.name} trail={[{ href: "/", label: "Projects" }]} />
@@ -51,7 +54,31 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           ))}
         </ul>
       )}
-      <section className="mt-10" aria-label="Delete">
+      <section className="mt-12" aria-labelledby="sites-title">
+        <h2 id="sites-title" className="mb-3">Websites</h2>
+        <AddSite projectId={project.id} />
+        {sites.length === 0 ? (
+          <Empty title="No websites yet">Add a live website you own to check it for security problems.</Empty>
+        ) : (
+          <ul className="grid gap-3">
+            {sites.map((site) => {
+              const proof = site.proofs[0];
+              const verified = proof?.status === "verified";
+              return (
+                <li key={site.id} className="panel flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <Link href={`/sites/${site.id}`} className="font-semibold">{site.scheme}://{site.host}{(site.scheme === "https" && site.port === 443) || (site.scheme === "http" && site.port === 80) ? "" : `:${site.port}`}</Link>
+                    <p className="text-sm text-soft">{site.environment === "staging" ? "Staging copy" : "Live site"}</p>
+                  </div>
+                  <Badge tone={verified ? "good" : proof ? PROOF_STATUS[proof.status].tone : "neutral"}>{verified ? "Verified" : proof ? PROOF_STATUS[proof.status].label : "Not proved yet"}</Badge>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      <section className="mt-12" aria-label="Delete">
         <DeleteProject projectId={project.id} name={project.name} />
       </section>
     </>

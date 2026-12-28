@@ -127,6 +127,50 @@ test("works with the keyboard and on a small screen", async ({ page }) => {
   expect(overflow).toBe(0);
 });
 
+test("proves a website, scans it only after a confirmation, stops a scan and reads the results of the next", async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors = collectErrors(page);
+  await page.goto("/");
+  await page.getByRole("link", { name: "Sample project" }).click();
+  await page.getByLabel("Address of a website you own").fill("https://shop.example.com");
+  await page.getByRole("button", { name: "Add website" }).click();
+  await expect(page.getByRole("heading", { name: "shop.example.com" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start the scan" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Use the DNS record method" }).click();
+  await expect(page.getByText("_abhay-challenge.shop.example.com")).toBeVisible();
+  await page.getByRole("button", { name: "Check now" }).click();
+  await expect(page.getByText("Ownership is verified")).toBeVisible();
+
+  const start = page.getByRole("button", { name: "Start the scan" });
+  await expect(start).toBeDisabled();
+  await page.getByLabel("I own this site or have the owner's written permission").check();
+  await start.click();
+  await expect(page.getByText("The scan is running")).toBeVisible();
+  await page.getByRole("button", { name: "Stop now" }).click();
+  await expect(page.getByText("The scan was stopped")).toBeVisible({ timeout: 20_000 });
+
+  await page.getByRole("link", { name: "shop.example.com" }).click();
+  await page.getByLabel("I own this site or have the owner's written permission").check();
+  await page.getByRole("button", { name: "Start the scan" }).click();
+  await expect(page.getByRole("heading", { name: "Must fix" })).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText(/Checked on .* with Abhay 2\.0\. \d+ pages checked, \d+ skipped\. Automatic checks can miss problems/)).toBeVisible();
+  for (const heading of ["Recommended", "Information", "Passed", "Could not test", "Not checked"]) await expect(page.getByRole("heading", { name: heading, exact: true })).toBeVisible();
+  const secret = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /A secret key is in a public file/ }) });
+  await expect(secret.getByText("How to fix it:")).toBeVisible();
+  await secret.getByText("Show what Abhay saw").click();
+  await expect(secret.getByText("sk_l…(hidden), line 1")).toBeVisible();
+  // Neither the page nor the data behind it holds the key, and nothing on it leads to the scanned site.
+  expect(await page.content()).not.toContain("9aQ2xT7bLm4VnR8kWc3ZpY6d");
+  expect(await page.locator("a[href*='example.net'], a[href^='http://'], img").count()).toBe(0);
+
+  await page.getByRole("link", { name: "shop.example.com" }).click();
+  await page.getByRole("button", { name: "Remove this website" }).click();
+  await page.getByRole("button", { name: "Yes, remove it" }).click();
+  await expect(page.getByText("No websites yet")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("sends strict security headers", async ({ request }) => {
   const response = await request.get("/");
   const policy = response.headers()["content-security-policy"] ?? "";
