@@ -1,8 +1,14 @@
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 
 export function sha256(text: string | Uint8Array): string {
   return createHash("sha256").update(text).digest("hex");
 }
+
+/**
+ * Recognizes the same secret in the code and on the website. Without the key, which stays in Abhay's data folder,
+ * nobody can test guesses against it.
+ */
+export const hashSecret = (key: string, secret: string): string => createHmac("sha256", key).update(secret).digest("hex");
 
 /** Removes whitespace differences and blank lines, so reformatting does not change a fingerprint. */
 export function normalizeCode(lines: readonly string[]): string {

@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./hash": "./src/fingerprint.ts",
     "./node": "./src/node.ts"
   },
   "dependencies": {

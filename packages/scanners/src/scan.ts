@@ -3,6 +3,7 @@ import { AbhayError, type Finding, type Limits, publicErrorMessage, type ScanRes
 import { readProjectFile } from "@abhay/core/node";
 import { startProxy } from "@abhay/sandbox/proxy";
 import { DockerSession, ensureImage, GITLEAKS_IMAGE, GITLEAKS_VERSION, NODE_IMAGE, OSV_IMAGE, OSV_VERSION, SEMGREP_IMAGE, type StepOptions } from "@abhay/sandbox/docker";
+import { readCodeMap } from "./code-map.ts";
 import { convertSemgrepOutput, hashRules, orderFindings, projectReader } from "./convert.ts";
 import { convertOsvOutput, findLockfiles, findUnpinned } from "./packages.ts";
 import { convertGitleaksOutput, convertHistoryOutput } from "./secrets.ts";
@@ -36,6 +37,8 @@ export interface ScanOptions {
   packages: boolean;
   /** Git repository with older versions, from `downloadHistory`. They are searched for secrets only. */
   history?: string;
+  /** Also note where the code decides what its website sends. The key makes hashes of secrets, see `hashSecret`. */
+  website?: { secretKey: string };
   limits: Limits;
   owner: string;
   project?: string;
@@ -93,7 +96,7 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
         command: ["dir", CODE, "--no-banner", "--log-level", "error", "--ignore-gitleaks-allow", "--exit-code", "0", "--report-format", "json", "--report-path", "-"],
       });
       if (exitCode !== 0) throw new AbhayError("scanner_failed", "The secret scanner did not finish.");
-      return convertGitleaksOutput(stdout, { folder: PROJECT, read });
+      return convertGitleaksOutput(stdout, { folder: PROJECT, read, ...(options.website ? { secretKey: options.website.secretKey } : {}) });
     };
 
     const scanHistory = async (): Promise<{ output?: string; warnings: string[] }> => {
@@ -156,8 +159,10 @@ export async function scanProject(options: ScanOptions): Promise<ScanResult> {
 
     const [code, secrets, packages, history] = await Promise.all([scanCode(), scanSecrets(), scanPackages(), scanHistory()]);
     const oldSecrets = history.output === undefined ? [] : convertHistoryOutput(history.output, secrets.values);
+    const codeMap = options.website ? await readCodeMap(root, secrets.hide) : undefined;
     return {
       ...code,
+      ...(codeMap ? { codeMap } : {}),
       scannerVersion: [code.scannerVersion, `Gitleaks ${GITLEAKS_VERSION}`, ...(packages.ran ? [`OSV-Scanner ${OSV_VERSION}`] : [])].join(", "),
       // The other scanners can show the same lines, so secrets are hidden there too.
       findings: orderFindings([...code.findings, ...secrets.findings, ...oldSecrets, ...packages.findings].map((finding) => ({ ...finding, snippet: secrets.hide(finding.snippet) }))),

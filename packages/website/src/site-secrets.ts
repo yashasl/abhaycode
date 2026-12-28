@@ -1,4 +1,5 @@
 import { AbhayError } from "@abhay/core";
+import { hashSecret } from "@abhay/core/hash";
 import { z } from "zod";
 
 const outputSchema = z.array(z.object({ RuleID: z.string().min(1).max(200), StartLine: z.number().int().nonnegative(), File: z.string(), Secret: z.string().min(1), Match: z.string() }));
@@ -10,6 +11,8 @@ export interface SiteSecret {
   line: number;
   /** The first characters only. */
   masked: string;
+  /** Keyed hash, only when a key was given. */
+  hash?: string;
 }
 
 /** Shows just enough to recognize a key in the settings of its service. */
@@ -19,7 +22,7 @@ export const maskSecret = (secret: string): string => (secret.length >= 20 && /^
 const FORM_TOKEN = /csrf|xsrf|nonce|authenticity|captcha|integrity|__viewstate|requestverification/i;
 
 /** Reads Gitleaks' results for the downloaded files. The secrets stay in memory, and no error contains them. */
-export function readSiteSecrets(text: string): { secrets: SiteSecret[]; hide: (text: string) => string } {
+export function readSiteSecrets(text: string, secretKey?: string): { secrets: SiteSecret[]; hide: (text: string) => string } {
   let parsed: z.infer<typeof outputSchema>;
   try {
     parsed = outputSchema.parse(JSON.parse(text));
@@ -38,7 +41,7 @@ export function readSiteSecrets(text: string): { secrets: SiteSecret[]; hide: (t
     const key = `${rule}\0${Secret}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    secrets.push({ rule, file, line, masked: maskSecret(Secret) });
+    secrets.push({ rule, file, line, masked: maskSecret(Secret), ...(secretKey ? { hash: hashSecret(secretKey, Secret) } : {}) });
   }
   values.sort((a, b) => b.length - a.length);
   return { secrets, hide: (value) => values.reduce((current, secret) => current.replaceAll(secret, "(hidden)"), value) };

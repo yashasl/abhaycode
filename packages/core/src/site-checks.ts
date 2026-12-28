@@ -272,6 +272,8 @@ export interface SiteFindingResult {
   tools: string[];
   /** Stays the same between scans of an unchanged site. */
   fingerprint: string;
+  /** Only for secrets: a keyed hash, to recognize the same secret in the code. */
+  secretHash?: string;
 }
 
 export interface SiteCheckResult {
