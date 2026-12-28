@@ -1,14 +1,15 @@
-import { AbhayError, DEFAULT_SITE_SCAN_LIMITS, publicErrorMessage, SCAN_LEVELS } from "@abhay/core";
+import { AbhayError, DEFAULT_SITE_SCAN_LIMITS, publicErrorMessage, SCAN_LEVELS, SITE_CHECK_IDS, type SiteEvidence } from "@abhay/core";
 import { assertScannable, currentProof, endSiteScan, recordProofResult } from "@abhay/db";
 import { scanSite } from "@abhay/sandbox";
 import { createDnsReader, createProbe, resolveTarget, targetFromParts, verifyProof } from "@abhay/website";
 import type { ActiveJobs, WorkerContext } from "../context.ts";
+import { secretKey } from "../files.ts";
 
 const STOP_CHECK_MS = 1000;
 
 export async function runSiteScan(context: WorkerContext, active: ActiveJobs, id: string): Promise<void> {
   const { db, limits, owner } = context;
-  const scan = await db.siteScan.findUnique({ where: { id }, include: { site: { include: { project: true } } } });
+  const scan = await db.siteScan.findUnique({ where: { id }, include: { recheckOf: true, site: { include: { project: true } } } });
   if (!scan || scan.site.deletingAt || scan.site.project.deletingAt || (scan.status !== "queued" && scan.status !== "running")) return;
   const { site } = scan;
   await active.run(site.projectId, async (projectSignal) => {
@@ -37,9 +38,9 @@ export async function runSiteScan(context: WorkerContext, active: ActiveJobs, id
       if (!proof) throw new AbhayError("conflict", "This site has no current proof of ownership.");
       const probe = (context.siteProbe ?? createProbe)();
       const target = targetFromParts({ scheme: site.scheme === "http" ? "http" : "https", host: site.host, port: site.port });
-      const check = await verifyProof({ method: proof.method, target, token: proof.token, probe });
-      await recordProofResult(db, proof.id, check);
-      if (!check.verified) throw new AbhayError("conflict", `The proof of ownership is gone, so nothing was scanned. ${check.detail}`);
+      const proven = await verifyProof({ method: proof.method, target, token: proof.token, probe });
+      await recordProofResult(db, proof.id, proven);
+      if (!proven.verified) throw new AbhayError("conflict", `The proof of ownership is gone, so nothing was scanned. ${proven.detail}`);
 
       const resolved = await resolveTarget(target, probe, testOnly);
       await db.siteScan.updateMany({ where: { id }, data: { address: resolved.address } });
@@ -48,7 +49,11 @@ export async function runSiteScan(context: WorkerContext, active: ActiveJobs, id
         // Only information for the page, so a failed update does not matter.
         db.siteScan.updateMany({ where: { id, status: "running" }, data: { progress, ...(pages === undefined ? {} : { pagesChecked: pages }) } }).catch(() => undefined);
       };
-      const result = await scanSite({ target: resolved, limits, siteLimits: DEFAULT_SITE_SCAN_LIMITS, followRobots: scan.followRobots, dns: (context.siteDns ?? createDnsReader)(), owner, project: site.projectId, signal, testOnly, onProgress });
+      const again = scan.recheckOf;
+      const check = SITE_CHECK_IDS.find((known) => known === again?.check);
+      const address = (again?.evidence as SiteEvidence | undefined)?.address;
+      const only = check && { check, ...(address ? { address } : {}) };
+      const result = await scanSite({ target: resolved, limits, siteLimits: DEFAULT_SITE_SCAN_LIMITS, followRobots: scan.followRobots, dns: (context.siteDns ?? createDnsReader)(), owner, project: site.projectId, signal, testOnly, onProgress, secretKey: await secretKey(context), ...(only ? { only } : {}) });
       // A scan that had to stop early still shows what it found until then.
       await endSiteScan(db, id, result.stopReason ? "failed" : "completed", { result, ...(result.stopReason ? { reason: result.stopReason } : {}) });
     } catch (error) {

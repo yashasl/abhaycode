@@ -34,6 +34,13 @@ enum FindingKind {
   code
   secret
   package
+  website
+}
+
+enum LinkStrength {
+  confirmed
+  likely
+  no_match
 }
 
 enum FindingStatus {
@@ -201,7 +208,10 @@ model SiteScan {
   endedAt           DateTime?
   createdAt         DateTime       @default(now())
   checks            SiteCheck[]
-  findings          SiteFinding[]
+  findings          SiteFinding[]  @relation("results")
+  /// Set when this scan only repeats the check of one finding.
+  recheckOfId       String?        @db.Uuid
+  recheckOf         SiteFinding?   @relation("rechecks", fields: [recheckOfId], references: [id], onDelete: Cascade)
 
   @@index([siteId, createdAt])
 }
@@ -224,7 +234,7 @@ model SiteCheck {
 model SiteFinding {
   id            String            @id @default(uuid()) @db.Uuid
   scanId        String            @db.Uuid
-  scan          SiteScan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  scan          SiteScan          @relation("results", fields: [scanId], references: [id], onDelete: Cascade)
   check         String
   state         CheckState
   /// Only for must_fix and recommended.
@@ -240,8 +250,40 @@ model SiteFinding {
   status        FindingStatus     @default(open)
   dismissReason String?
   explanations  SiteExplanation[]
+  /// Keyed hash of a secret, to find the same one in the code.
+  secretHash    String?
+  /// When a later live check no longer found the problem. A sandbox result never sets this.
+  goneAt        DateTime?
+  rechecks      SiteScan[]        @relation("rechecks")
+  link          FindingLink?
+  codeFindings  Finding[]         @relation("website")
 
   @@unique([scanId, fingerprint])
+}
+
+/// The place in the code that causes a website finding.
+model FindingLink {
+  id            String       @id @default(uuid()) @db.Uuid
+  siteFindingId String       @unique @db.Uuid
+  siteFinding   SiteFinding  @relation(fields: [siteFindingId], references: [id], onDelete: Cascade)
+  /// The code scan that the place was compared with.
+  scanId        String       @db.Uuid
+  scan          Scan         @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  strength      LinkStrength
+  reason        String
+  file          String?
+  startLine     Int?
+  endLine       Int?
+  snippet       String       @default("")
+  snippetStart  Int?
+  /// A finding of the code scan about the same problem.
+  findingId     String?      @db.Uuid
+  finding       Finding?     @relation(fields: [findingId], references: [id], onDelete: SetNull)
+  /// Set when a person chose the place.
+  chosenBy      String?
+  createdAt     DateTime     @default(now())
+
+  @@index([scanId])
 }
 
 /// One request to the AI to explain a website finding. The answer is only text and changes nothing else.
@@ -282,47 +324,58 @@ model SiteConsent {
 }
 
 model Scan {
-  id             String    @id @default(uuid()) @db.Uuid
-  projectId      String    @db.Uuid
-  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  status         JobStatus @default(queued)
+  id             String        @id @default(uuid()) @db.Uuid
+  projectId      String        @db.Uuid
+  project        Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status         JobStatus     @default(queued)
   commit         String?
   scannerVersion String?
   rulesVersion   String?
   filesScanned   Int?
   unparsedFiles  String[]
   /// Checks that could not run.
-  warnings       String[]  @default([])
+  warnings       String[]      @default([])
   error          String?
-  createdAt      DateTime  @default(now())
+  /// Where the code decides what its website sends. See codeMapSchema.
+  codeMap        Json?
+  createdAt      DateTime      @default(now())
   startedAt      DateTime?
   endedAt        DateTime?
   findings       Finding[]
+  links          FindingLink[]
 
   @@index([projectId, createdAt])
 }
 
 model Finding {
-  id            String        @id @default(uuid()) @db.Uuid
-  scanId        String        @db.Uuid
-  scan          Scan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
-  kind          FindingKind   @default(code)
-  rule          String
-  title         String
-  severity      Severity
-  message       String
-  file          String
-  startLine     Int
-  endLine       Int
-  fingerprint   String
-  matchHash     String
-  snippet       String
-  snippetStart  Int
-  status        FindingStatus @default(open)
-  dismissReason String?
-  fixRequests   FixRequest[]
-  explanations  Explanation[]
-  fixes         Fix[]
+  id              String        @id @default(uuid()) @db.Uuid
+  scanId          String        @db.Uuid
+  scan            Scan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  kind            FindingKind   @default(code)
+  rule            String
+  title           String
+  severity        Severity
+  message         String
+  file            String
+  startLine       Int
+  endLine         Int
+  fingerprint     String
+  matchHash       String
+  snippet         String
+  snippetStart    Int
+  status          FindingStatus @default(open)
+  dismissReason   String?
+  fixRequests     FixRequest[]
+  explanations    Explanation[]
+  fixes           Fix[]
+  /// Keyed hash of a secret, to find the same one on the website.
+  secretHash      String?
+  /// Only for the kind "website": the problem on the website, and how its check recognizes it.
+  siteFindingId   String?       @db.Uuid
+  siteFinding     SiteFinding?  @relation("website", fields: [siteFindingId], references: [id], onDelete: SetNull)
+  siteCheck       String?
+  siteFingerprint String?
+  links           FindingLink[]
 
   @@unique([scanId, fingerprint])
 }

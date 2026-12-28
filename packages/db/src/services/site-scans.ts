@@ -4,18 +4,19 @@ import type { SiteScan } from "../generated/client.ts";
 import type { JobQueue } from "../queue.ts";
 import { audit, WORKER } from "./audit.ts";
 import { notFound } from "./projects.ts";
+import { linkSiteScan } from "./site-links.ts";
 import { activeSite, assertScannable, currentConsent, giveConsent } from "./sites.ts";
 
 /** Queues a scan. `confirmed` is the user's own statement that they may test this site. */
-export async function requestSiteScan(db: Database, queue: JobQueue, siteId: string, input: { level: ScanLevel; confirmed: boolean; followRobots?: boolean }): Promise<SiteScan> {
+export async function requestSiteScan(db: Database, queue: JobQueue, siteId: string, input: { level: ScanLevel; confirmed: boolean; followRobots?: boolean; recheckOfId?: string }): Promise<SiteScan> {
   const site = await activeSite(db, siteId);
   if (input.confirmed && !(await currentConsent(db, siteId, input.level))) await giveConsent(db, siteId, { person: LOCAL_USER, level: input.level });
   await assertScannable(db, siteId, input.level);
   let scan: SiteScan;
   try {
     scan = await db.$transaction(async (tx) => {
-      const created = await tx.siteScan.create({ data: { siteId, host: site.host, level: input.level, followRobots: input.followRobots ?? true, limits: { ...DEFAULT_SITE_SCAN_LIMITS } } });
-      await audit(tx, site.projectId, "site_scan_requested", { detail: site.host, related: { type: "site", id: siteId } });
+      const created = await tx.siteScan.create({ data: { siteId, host: site.host, level: input.level, followRobots: input.followRobots ?? true, recheckOfId: input.recheckOfId ?? null, limits: { ...DEFAULT_SITE_SCAN_LIMITS } } });
+      await audit(tx, site.projectId, input.recheckOfId ? "site_recheck_requested" : "site_scan_requested", { detail: site.host, related: { type: "site", id: siteId } });
       return created;
     });
   } catch (error) {
@@ -60,7 +61,7 @@ export async function endSiteScan(
     if (count === 0) return false;
     if (result) {
       // The same finding may have been dismissed in the latest earlier scan of this site that reported it.
-      const { siteId } = await tx.siteScan.findUniqueOrThrow({ where: { id }, select: { siteId: true } });
+      const { siteId, recheckOfId } = await tx.siteScan.findUniqueOrThrow({ where: { id }, select: { siteId: true, recheckOfId: true } });
       const earlier = await tx.siteFinding.findMany({
         where: { scan: { siteId }, scanId: { not: id }, fingerprint: { in: result.findings.map((finding) => finding.fingerprint) } },
         orderBy: { scan: { createdAt: "asc" } },
@@ -74,6 +75,14 @@ export async function endSiteScan(
           return { ...finding, ...dismissed, evidence: JSON.parse(JSON.stringify(evidence)) as object, scanId: id, position };
         }),
       });
+      if (!recheckOfId) await linkSiteScan(tx, id);
+      else if (status === "completed") {
+        // Only a check that really ran on the live website can say that a problem is gone.
+        const original = await tx.siteFinding.findUniqueOrThrow({ where: { id: recheckOfId } });
+        const tested = result.checks.some((check) => check.check === original.check && check.state !== "could_not_test");
+        const found = result.findings.some((finding) => finding.fingerprint === original.fingerprint);
+        if (tested || found) await tx.siteFinding.update({ where: { id: recheckOfId }, data: { goneAt: found ? null : new Date() } });
+      }
     }
     const { site } = await tx.siteScan.findUniqueOrThrow({ where: { id }, include: { site: true } });
     await audit(tx, site.projectId, `site_scan_${status}`, { person: options.person ?? WORKER, detail: reason ?? site.host, related: { type: "site", id: site.id } });

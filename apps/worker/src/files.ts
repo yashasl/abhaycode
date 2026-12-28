@@ -1,4 +1,5 @@
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { AbhayError } from "@abhay/core";
 import { REPOSITORY_ROOT } from "@abhay/core/node";
@@ -7,6 +8,18 @@ import { cloneRepository, copyLocalProject, type HistoryFolder, parseRepositoryU
 import type { WorkerContext } from "./context.ts";
 
 const SAMPLE_PROJECT = path.join(REPOSITORY_ROOT, "fixtures/express-sample");
+
+/** The key for hashes of secrets. It stays in this folder and never goes into the database, so the hashes alone reveal nothing. */
+export async function secretKey(context: Pick<WorkerContext, "dataFolder">): Promise<string> {
+  const file = path.join(context.dataFolder, "secret-hash.key");
+  await mkdir(context.dataFolder, { recursive: true });
+  await writeFile(file, randomBytes(32).toString("hex"), { flag: "wx", mode: 0o600 }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "EEXIST") throw error;
+  });
+  const key = (await readFile(file, "utf8")).trim();
+  if (!/^[0-9a-f]{64}$/.test(key)) throw new AbhayError("internal_error", "The file secret-hash.key in Abhay's data folder is damaged. Delete it, then scan again.");
+  return key;
+}
 
 export const projectFolder = (context: WorkerContext, projectId: string): string => path.join(context.dataFolder, "projects", projectId);
 

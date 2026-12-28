@@ -30,6 +30,9 @@ export const AUDIT_ACTIONS = {
   site_ai_consent_given: "Agreed to send website findings to the AI provider",
   site_finding_dismissed: "Website finding dismissed",
   site_explanation_requested: "Explanation of a website finding requested",
+  site_recheck_requested: "Website finding checked again",
+  site_link_chosen: "Place in the code chosen for a website finding",
+  site_fix_started: "Fix for a website finding started",
   site_evidence_deleted: "Old website evidence deleted",
 } as const;
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
