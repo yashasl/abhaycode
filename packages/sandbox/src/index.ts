@@ -1,3 +1,4 @@
+export * from "./app-check.ts";
 export * from "./compare.ts";
 export * from "./coverage.ts";
 export * from "./docker.ts";

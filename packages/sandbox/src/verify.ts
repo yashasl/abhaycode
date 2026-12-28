@@ -4,6 +4,7 @@ import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { canCheckNames, createFixDiff, findNewNameProblems, fixScope, Redactor, writeOverlay } from "@abhay/ai";
 import { AbhayError, type Coverage, type Edit, type FindingKind, type Limits, publicErrorMessage, type ScanResult, type VerificationResult } from "@abhay/core";
+import { type AppResult, checkApp, compareApps, prepareVisitor } from "./app-check.ts";
 import { compareScans } from "./compare.ts";
 import { COVERAGE_FOLDER, measureCoverage } from "./coverage.ts";
 import { DockerSession, ensureImage, NODE_IMAGE, type StepResult, type StopReason } from "./docker.ts";
@@ -32,7 +33,7 @@ export interface VerificationReport {
 export interface VerifyOptions {
   /** Unchanged project files at the scanned commit. */
   root: string;
-  finding: { kind?: FindingKind; rule: string; file: string; matchHash: string };
+  finding: { kind?: FindingKind; rule: string; file: string; matchHash: string; siteCheck?: string | null; siteFingerprint?: string | null };
   edits: readonly Edit[];
   /** Hash of the diff that the developer approved. */
   approvedDiffHash: string;
@@ -74,6 +75,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
   // The diff is created again from the original files and must be the one that was approved.
   const fix = await createFixDiff(root, options.edits, ...fixScope(finding));
   const updatesPackages = finding.kind === "package";
+  const website = finding.kind === "website" && finding.siteCheck && finding.siteFingerprint ? { check: finding.siteCheck, fingerprint: finding.siteFingerprint } : undefined;
   if (fix.diffHash !== options.approvedDiffHash) {
     throw new AbhayError("diff_mismatch", "The diff is not the one that was approved, so nothing was run.");
   }
@@ -108,7 +110,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
   const rescan = async () => {
     const started = performance.now();
     const [before, after] = await Promise.all([options.scan({ signal }), options.scan({ overlay, signal })]);
-    const outcome = compareScans(before, after, finding);
+    const outcome = compareScans(before, after, finding, finding.kind !== "website");
     await record({
       name: "rescan",
       code: "fixed",
@@ -117,6 +119,32 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
       log: outcome.message,
     });
     return outcome;
+  };
+
+  /** Starts the original and the fixed app without internet, and runs the same website check on both. */
+  const checkWebsite = async (original: string, fixed: string, target: { check: string; fingerprint: string }): Promise<void> => {
+    if (/(^|\/)(vercel\.json|netlify\.toml|_headers)$/.test(finding.file)) throw new Stop("inconclusive", "Only your hosting provider reads this file, so the change cannot be tested here. Test it on a preview of your website.");
+    if (!plan.canStart) throw new Stop("inconclusive", "The project has no start script, so the website check could not run.");
+    const visitor = await prepareVisitor(session);
+    const results: AppResult[] = [];
+    for (const [code, app] of [["original", original], ["fixed", fixed]] as const) {
+      const started = performance.now();
+      try {
+        const result = await checkApp(session, { app, visitor, workdir: WORKSPACE, timeoutMs: remaining() });
+        results.push(result);
+        const outcome = code === "fixed" && results[0] ? compareApps(results[0], result, target) : undefined;
+        const failed = outcome ? outcome.result !== "passed" : false;
+        const log = outcome?.message ?? `The app started. ${result.pages.length} pages were read.`;
+        await record({ name: "website", code, result: failed ? "failed" : "passed", durationMs: Math.round(performance.now() - started), log: cleanLog(log, false) });
+        if (outcome && failed) throw new Stop(outcome.result === "failed" ? "failed" : "inconclusive", outcome.message);
+      } catch (error) {
+        if (error instanceof Stop || signal.aborted) throw error;
+        const reason = publicErrorMessage(error);
+        await record({ name: "website", code, result: "stopped", durationMs: Math.round(performance.now() - started), log: reason });
+        // When only the fixed app does not start, the change is the reason.
+        throw new Stop(code === "fixed" ? "failed" : "inconclusive", `${code === "fixed" ? "The website check works on the original app, but not with the fix." : "The website check could not run."} ${reason}`);
+      }
+    }
   };
 
   const projectChecks = async (): Promise<Stop | undefined> => {
@@ -185,6 +213,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
           }
         }
       }
+      if (website) await checkWebsite(original, fixed, website);
       return undefined;
     } catch (error) {
       if (error instanceof Stop) return error;
@@ -201,7 +230,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
     ]);
 
     let result: VerificationResult = "verified";
-    let reason = "Every check that could run passed, and the finding is no longer reported.";
+    let reason = website ? "Every check that could run passed, and the problem is gone when the fixed app runs in the sandbox. Only a check of the live website can show that it is gone there." : "Every check that could run passed, and the finding is no longer reported.";
     if (stop) ({ result, message: reason } = stop);
     else if (scan.result !== "passed") {
       result = scan.result;
@@ -210,7 +239,7 @@ export async function verifyFix(options: VerifyOptions): Promise<VerificationRep
     if (stop && scan.result === "failed") reason += ` The rescan also failed: ${scan.message}`;
 
     const notRun = [...plan.skipped];
-    for (const name of ["install", "apply", ...plan.checks.map((check) => check.name), "rescan"] as CheckName[]) {
+    for (const name of ["install", "apply", ...plan.checks.map((check) => check.name), ...(website ? ["website"] : []), "rescan"] as CheckName[]) {
       if (notRun.some((check) => check.name === name)) continue;
       if (!checks.some((check) => check.name === name && (check.code === "fixed" || name === "install"))) {
         notRun.push({ name, reason: name === "rescan" ? scan.message : "The run stopped before this check." });

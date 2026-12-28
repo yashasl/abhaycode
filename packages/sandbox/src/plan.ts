@@ -10,6 +10,7 @@ export const CHECK_LABELS = {
   build: "Build",
   typecheck: "Type check",
   tests: "Tests",
+  website: "Website check",
   rescan: "Security rescan",
 } as const;
 export type CheckName = keyof typeof CHECK_LABELS;
@@ -24,6 +25,8 @@ export interface VerificationPlan {
   unsupported?: string;
   checks: { name: ProjectCheck; command: string[] }[];
   skipped: SkippedCheck[];
+  /** Whether `npm start` can start the app. */
+  canStart?: boolean;
   /** The tests run the files of the project as they are, so a file that was never loaded was not tested. */
   directTests?: boolean;
 }
@@ -59,7 +62,7 @@ export async function planVerification(root: string, file = ""): Promise<Verific
   }
 
   const { scripts } = manifest;
-  const plan: VerificationPlan = { checks: [], skipped: [] };
+  const plan: VerificationPlan = { checks: [], skipped: [], canStart: Boolean(scripts.start) };
 
   if (scripts.build) plan.checks.push({ name: "build", command: ["npm", "run", "build"] });
   else plan.skipped.push({ name: "build", reason: "The project has no build script." });

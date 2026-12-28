@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { AbhayError, type Limits, publicErrorMessage, type SiteCheckId, type SiteScanLimits, type SiteScanResult } from "@abhay/core";
-import { type DnsReader, libraryReportSchema, MADE_UP_ORIGIN, readDnsFacts, readSiteSecrets, siteReportSchema } from "@abhay/website";
+import { type DnsReader, libraryReportSchema, MADE_UP_ORIGIN, readDnsFacts, readSiteSecrets, type SiteReport, siteReportSchema } from "@abhay/website";
 import { checkDns, checkExposedFiles, checkLibraries, checkOwnFiles, checkPageContent, checkPages, checkSecrets, checkTechnologies, checkTls, CSP_TOOL, joinOutcomes, loadSupportData, notTested, OWN_TOOL } from "@abhay/website/checks";
 import { loadReviewedTemplates, readHttpx, readNuclei, readTestssl, readZap, templateGroups } from "@abhay/website/tools";
 import { z } from "zod";
@@ -42,6 +42,10 @@ export interface SiteScanOptions {
   /** Whether to leave out what robots.txt asks robots not to read. */
   followRobots: boolean;
   dns: DnsReader;
+  /** Repeats one check instead of all. `address` is where the problem was seen. */
+  only?: { check: SiteCheckId; address?: string };
+  /** Makes hashes of secrets, see `hashSecret`. */
+  secretKey?: string;
   owner: string;
   project?: string;
   signal?: AbortSignal;
@@ -58,6 +62,18 @@ function readOutput<T>(text: string, schema: z.ZodType<T>, tool: string): T {
   } catch {
     throw new AbhayError("scanner_failed", `${tool} returned output that could not be read.`);
   }
+}
+
+/** These read all pages. A page that was not read again says nothing about its problem. */
+const PAGE_CHECKS = new Set<SiteCheckId>(["csp", "framing", "content_type", "referrer", "hsts", "cookies", "cors", "mixed_content", "integrity", "versions", "end_of_support", "libraries", "secrets", "page_content", "source_maps"]);
+
+function onlyCheck(outcome: ReturnType<typeof notTested>, { check, address }: { check: SiteCheckId; address?: string }, report: SiteReport): ReturnType<typeof notTested> {
+  const findings = outcome.findings.filter((finding) => finding.check === check);
+  const checks = outcome.checks.filter((entry) => entry.check === check);
+  // A script gets a new name when it changes, so only a missing page counts. Then nobody knows if the problem is gone.
+  const page = PAGE_CHECKS.has(check) && address?.startsWith("/") && !/\.m?js$/.test(address);
+  if (page && !report.pages.some((entry) => entry.address === address && entry.status < 400)) return joinOutcomes([notTested(check, "The page where the problem was seen did not answer normally this time.")]);
+  return { checks, findings };
 }
 
 /** ZAP reads only the saved traffic. The plan has no crawler and no active scan, and the container has no network. */
@@ -85,6 +101,8 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
   const started = Date.now();
   /** Every live tool shares the one time limit of the scan. */
   const timeLeft = () => Math.max(1000, siteLimits.scanMs - (Date.now() - started));
+  const { only } = options;
+  const wants = (...checks: SiteCheckId[]) => !only || checks.includes(only.check);
   const progress = options.onProgress ?? (() => undefined);
   try {
     progress("Getting the scanners ready");
@@ -114,7 +132,8 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
     const config: VisitConfig = {
       origin, host, userAgent,
       requestsPerSecond: siteLimits.requestsPerSecond,
-      maxPages: siteLimits.pages,
+      // Other checks need only the start page, to see that the site is well.
+      maxPages: only && !PAGE_CHECKS.has(only.check) ? 1 : siteLimits.pages,
       totalMs: Math.max(1000, siteLimits.scanMs - CLOSING_MS),
       followRobots: options.followRobots,
       madeUpOrigin: MADE_UP_ORIGIN,
@@ -158,7 +177,8 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
       const answered = report.pages.some((page) => page.status < 500);
       const skipped = (check: SiteCheckId, tool: string) => outcomes.push(notTested(check, stopReason ?? "The start page could not be read.", tool));
 
-      if (stopReason || !answered) skipped("technologies", HTTPX_TOOL);
+      if (!wants("technologies")) progress("Repeating the check");
+      else if (stopReason || !answered) skipped("technologies", HTTPX_TOOL);
       else {
         progress("Recognizing the software");
         outcomes.push(
@@ -175,8 +195,8 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
         );
       }
 
-      if (stopReason || !answered) skipped("exposed_files", NUCLEI_TOOL);
-      else {
+      if (wants("exposed_files") && (stopReason || !answered)) skipped("exposed_files", NUCLEI_TOOL);
+      else if (wants("exposed_files")) {
         progress("Looking for private files that everyone can open");
         outcomes.push(
           await attempt(["exposed_files"], NUCLEI_TOOL, async () => {
@@ -220,7 +240,8 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
         );
       }
 
-      if (!https) outcomes.push(notTested("tls", "The site is checked without https://.", TESTSSL_TOOL), notTested("certificate", "The site is checked without https://.", TESTSSL_TOOL));
+      if (!wants("tls", "certificate")) progress("Finishing the results");
+      else if (!https) outcomes.push(notTested("tls", "The site is checked without https://.", TESTSSL_TOOL), notTested("certificate", "The site is checked without https://.", TESTSSL_TOOL));
       else if (stopReason || report.pages.length === 0) {
         skipped("tls", TESTSSL_TOOL);
         skipped("certificate", TESTSSL_TOOL);
@@ -276,7 +297,7 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
           volumes: [files],
           timeoutMs: limits.scanMs,
         });
-        const found = readSiteSecrets(stdout);
+        const found = readSiteSecrets(stdout, options.secretKey);
         hide = found.hide;
         secretsKnown = true;
         return checkSecrets(report, found.secrets, GITLEAKS_TOOL);
@@ -284,7 +305,7 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
       attempt(["spf", "dmarc", "dkim", "caa", "dnssec"], OWN_TOOL, async () => checkDns(await readDnsFacts(host, options.dns))),
     ];
     let also: ReadonlySet<SiteCheckId> = new Set();
-    const zap = attempt(["page_content"], ZAP_TOOL, async () => {
+    const zap = !wants("page_content") ? Promise.resolve(joinOutcomes([])) : attempt(["page_content"], ZAP_TOOL, async () => {
       if (!report.pages.some((page) => page.html)) return notTested("page_content", stopReason ?? "No page could be read.", ZAP_TOOL);
       const { stdout } = await run("ZAP", {
         image: ZAP_IMAGE,
@@ -307,7 +328,8 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
     });
 
     const pages = checkPages(report, origin, loadSupportData(), new Date().toISOString().slice(0, 10));
-    const all = joinOutcomes([pages, checkOwnFiles(report), ...outcomes]);
+    const every = joinOutcomes([pages, checkOwnFiles(report), ...outcomes]);
+    const all = only ? onlyCheck(every, only, report) : every;
     const findings = all.findings.map((finding) => (also.has(finding.check) ? { ...finding, tools: [...finding.tools, ZAP_TOOL] } : finding));
     // A secret can also be in an address, a header or a cookie name, so it is removed from every text.
     const safe = <T>(value: T): T => (typeof value === "string" ? hide(value) : Array.isArray(value) ? value.map(safe) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, safe(entry as unknown)])) : value) as T;

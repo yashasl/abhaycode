@@ -55,6 +55,8 @@ export interface VisitConfig {
   folder: string;
   /** File for the traffic in the HAR format, for the passive scanner. */
   traffic: string;
+  /** Only in the sandbox: tells the app which scheme visitors use in front of it. */
+  forwardedProto?: string;
 }
 
 interface Answer {
@@ -92,11 +94,11 @@ function unpack(body: Buffer, encoding: string | undefined, limit: number): { bo
   return { body: Buffer.alloc(0), complete: false };
 }
 
-function get(url: URL, userAgent: string, limit: number, origin?: string): Promise<Answer> {
+function get(url: URL, { userAgent, forwardedProto }: Pick<VisitConfig, "userAgent" | "forwardedProto">, limit: number, origin?: string): Promise<Answer> {
   const started = performance.now();
   return new Promise((resolve) => {
     const failed = (error: string) => resolve({ status: 0, ms: Math.round(performance.now() - started), headers: {}, rawHeaders: [], body: Buffer.alloc(0), complete: false, error });
-    const headers = { "user-agent": userAgent, accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-encoding": "identity", ...(origin ? { origin } : {}) };
+    const headers = { "user-agent": userAgent, accept: "text/html,application/xhtml+xml,*/*;q=0.8", "accept-encoding": "identity", ...(origin ? { origin } : {}), ...(forwardedProto ? { "x-forwarded-proto": forwardedProto } : {}) };
     const options = { headers, signal: AbortSignal.timeout(TIMEOUT_MS), agent: false as const };
     const read = (response: http.IncomingMessage): void => {
       const chunks: Buffer[] = [];
@@ -170,7 +172,7 @@ function openTraffic(file: string): { add: (url: URL, answer: Answer) => void; c
 
 /** One request to the start page, to see between other tools if the site is still well. */
 export async function measureSite(config: Pick<VisitConfig, "origin" | "userAgent">): Promise<{ status: number; ms: number }> {
-  const { status, ms } = await get(new URL("/", config.origin), config.userAgent, PAGE_BYTES);
+  const { status, ms } = await get(new URL("/", config.origin), config, PAGE_BYTES);
   return { status, ms };
 }
 
@@ -203,7 +205,7 @@ export async function readSite(config: VisitConfig): Promise<SiteReport> {
     }
     report.requests += 1;
     sinceMeasure = options.measure ? 0 : sinceMeasure + 1;
-    const answer = await get(url, config.userAgent, options.limit ?? PAGE_BYTES, options.origin);
+    const answer = await get(url, config, options.limit ?? PAGE_BYTES, options.origin);
     const busy = answer.status === 429 || answer.status === 503;
     if (answer.status > 0 && (options.measure || busy)) pace.record({ status: answer.status, ms: answer.ms, retryAfter: answer.headers["retry-after"] });
     if (pace.stopReason) stopReason = pace.stopReason;
