@@ -1,16 +1,17 @@
 import { z } from "zod";
+import type { CodeMap } from "./site-links.ts";
 
 export const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 
-/** What a finding is about: the project's own code, a secret in a file, or a package it uses. Lists show them in this order. */
-export const FINDING_KINDS = ["code", "secret", "package"] as const;
+/** What a finding is about: the project's own code, a secret in a file, a package it uses, or a place that causes a problem on the website. Lists show them in this order. */
+export const FINDING_KINDS = ["code", "secret", "package", "website"] as const;
 export type FindingKind = (typeof FINDING_KINDS)[number];
 
 /** Workflows and Dockerfiles. The AI does not change them, and the sandbox could not test such a change. */
 export const isSetupFile = (file: string): boolean => /(^|\/)\.github\//.test(file) || /(^|\/)([^/]*\.)?dockerfile(\.(?![cm]?[jt]sx?$|pyi?$)[^/]*)?$/i.test(file);
 /** The AI proposes changes only for the project's own code. */
-export const canProposeFix = (finding: { kind: FindingKind; file: string }): boolean => finding.kind === "code" && !isSetupFile(finding.file);
+export const canProposeFix = (finding: { kind: FindingKind; file: string }): boolean => (finding.kind === "code" || finding.kind === "website") && !isSetupFile(finding.file);
 
 /** One scanner finding in the platform's own format. */
 export interface Finding {
@@ -26,12 +27,16 @@ export interface Finding {
   fingerprint: string;
   /** Hash of the rule, file and matched code only. Used to compare two scans of nearly identical code. */
   matchHash: string;
+  /** Only for secrets: a keyed hash, to recognize the same secret on the website. */
+  secretHash?: string;
   /** Nearby source lines, starting at `snippetStart`. */
   snippet: string;
   snippetStart: number;
 }
 
 export interface ScanResult {
+  /** Where the code decides what its website sends. Only when it was asked for. */
+  codeMap?: CodeMap;
   scannerVersion: string;
   rulesVersion: string;
   findings: Finding[];

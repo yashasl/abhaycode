@@ -1,0 +1,12 @@
+[
+  { "check": "csp", "file": "src/app.js", "line": 7, "problem": "Nothing sets the header" },
+  { "check": "framing", "file": "src/app.js", "line": 7, "problem": "Nothing sets the header" },
+  { "check": "content_type", "file": "src/app.js", "line": 7, "problem": "Nothing sets the header" },
+  { "check": "hsts", "file": "src/app.js", "line": 7, "problem": "Nothing sets the header" },
+  { "check": "referrer", "file": "src/app.js", "line": 10, "problem": "The header has a bad value" },
+  { "check": "cors", "file": "src/app.js", "line": 15, "problem": "Every website is trusted" },
+  { "check": "cookies", "file": "src/account.js", "line": 6, "problem": "The login cookie has no protection" },
+  { "check": "libraries", "file": "package-lock.json", "name": "jquery", "problem": "jQuery 1.12.4" },
+  { "check": "secrets", "file": "public/js/pay.js", "line": 2, "problem": "A payment key in a public script" },
+  { "check": "mixed_content", "file": "src/products.js", "line": 5, "problem": "A script is loaded over http://" }
+]

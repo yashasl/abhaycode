@@ -362,18 +362,19 @@ export function checkSecrets(report: SiteReport, secrets: SiteSecret[], tool: st
   // Build tools put a changing code in file names, such as main.8f3a2c1b.js.
   const stable = (address: string) => address.replace(/([.-])(?=[\w-]*\d)[\w-]{8,}(?=\.m?js)/g, "$1*");
   const copies = new Map<string, number>();
-  const findings = secrets.slice(0, 200).map(({ rule, file, line, masked }) => {
+  const findings = secrets.slice(0, 200).map(({ rule, file, line, masked, hash }) => {
     const address = addressOf(file);
     const copy = (copies.get(`${rule}\0${address}`) ?? 0) + 1;
     copies.set(`${rule}\0${address}`, copy);
     const browser = BROWSER_KEYS.has(rule);
     const unsure = browser || rule === "generic-api-key" || rule === "jwt";
-    return finding("secrets", {
+    const found = finding("secrets", {
       state: unsure ? "recommended" : "must_fix", severity: unsure ? "medium" : "high", confidence: unsure ? "needs_checking" : "likely", key: [rule, stable(address), String(copy)], tool,
       title: browser ? "A Google key is in a public file" : unsure ? "Something that looks like a key is in a public file" : `A secret key is in a public file (${rule})`,
       detail: browser ? "Google makes some keys for use in a browser. Check in the Google Cloud settings that this key works only for your website and only for the services you need. Otherwise replace it." : unsure ? "The rule is general, so it can be wrong. If it is a real key, replace it." : "Treat this key as stolen and replace it now. Abhay did not use it, and saved only its type, place and first characters.",
       evidence: { address, extract: `${masked}, line ${line}` },
     });
+    return hash ? { ...found, secretHash: hash } : found;
   });
   return outcome("secrets", findings, { tool });
 }

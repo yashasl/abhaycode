@@ -6,6 +6,7 @@ import { getSiteFinding } from "#backend/queries.ts";
 import { DismissForm } from "#frontend/components/finding-actions.tsx";
 import { JobProgress } from "#frontend/components/job-progress.tsx";
 import { ExplainSiteFinding } from "#frontend/components/site-actions.tsx";
+import { CheckAgainSection, CodePlaceSection } from "#frontend/components/site-link.tsx";
 import { EvidenceFacts } from "#frontend/components/site-results.tsx";
 import { Badge, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { CHECK_STATE, formatTime, SEVERITY_LABELS } from "#frontend/lib/format.ts";
@@ -29,7 +30,7 @@ export default async function SiteFindingPage({ params }: { params: Promise<{ id
         <span className="flex flex-wrap items-center gap-2">
           <Badge tone={CHECK_STATE[finding.state].tone}>{CHECK_STATE[finding.state].label}</Badge>
           {finding.severity && <Badge tone={finding.severity}>{SEVERITY_LABELS[finding.severity]} severity</Badge>}
-          <Badge tone="neutral">{open ? "Open" : "Dismissed"}</Badge>
+          {record.goneAt ? <Badge tone="good">No longer found on the site</Badge> : <Badge tone="neutral">{open ? "Open" : "Dismissed"}</Badge>}
         </span>
       </PageHeader>
       <div className="grid gap-6">
@@ -54,6 +55,8 @@ export default async function SiteFindingPage({ params }: { params: Promise<{ id
             <p className="mt-4 text-sm text-soft">{siteResultNotice(formatTime(scan.endedAt ?? scan.createdAt), scan.pagesChecked, scan.pagesSkipped)}</p>
           </section>
         </div>
+        {!scan.recheckOfId && <CodePlaceSection findingId={finding.id} check={finding.check} link={record.link} projectId={site.projectId} open={open} />}
+        {!scan.recheckOfId && <CheckAgainSection findingId={finding.id} recheck={record.rechecks[0]} goneAt={record.goneAt} possible={open && !scan.evidenceDeletedAt} />}
         <section className="panel" aria-labelledby="explanation">
           <h2 id="explanation">More explanation from an AI</h2>
           {explanation ? (

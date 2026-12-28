@@ -42,17 +42,23 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
       <div className="grid gap-6">
         {!open && <Notice title="You dismissed this finding">Reason: {finding.dismissReason}</Notice>}
 
+        {finding.siteFinding && (
+          <Notice tone={finding.siteFinding.goneAt ? "good" : "low"} title={finding.siteFinding.goneAt ? "No longer found on the site" : "This causes a problem on your website"}>
+            <Link href={`/site-findings/${finding.siteFinding.id}`}>{finding.siteFinding.title}</Link> on {finding.siteFinding.scan.host}. {!finding.siteFinding.goneAt && "After the fix is online, open that page and choose “Check again”."}
+          </Notice>
+        )}
+
         <div className="grid items-start gap-6 lg:grid-cols-2">
           <section className="panel min-w-0" aria-labelledby="evidence">
-            <h2 id="evidence">What the scanner found</h2>
+            <h2 id="evidence">{finding.kind === "website" ? "What has to change" : "What the scanner found"}</h2>
             <p className="mt-1 mb-3 whitespace-pre-wrap wrap-anywhere">{finding.message}</p>
-            <CodeView code={finding.snippet} firstLine={finding.snippetStart} markFrom={finding.startLine} markTo={finding.endLine} label={`Code in ${finding.file}`} />
+            {finding.snippet && <CodeView code={finding.snippet} firstLine={finding.snippetStart} markFrom={finding.startLine} markTo={finding.endLine} label={`Code in ${finding.file}`} />}
             <div className="mt-4 text-sm">
               <Facts
                 items={[
                   ["File", <span key="f" className="font-mono">{finding.file}:{finding.startLine}</span>],
                   ["Rule", finding.rule],
-                  ["Scanner", scan.scannerVersion],
+                  ["Scanner", finding.kind === "website" ? "Abhay's website check" : scan.scannerVersion],
                   ["Version", <span key="c" className="font-mono">{scan.commit}</span>],
                 ]}
               />
@@ -116,7 +122,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
             {canVerify && (
               <div className="mt-5 border-t border-line pt-4">
                 <h3>Test the change</h3>
-                <p className="mb-3">Abhay copies the project into a sandbox, applies this exact change, runs the build, type check and tests, and scans again. This can take up to 10 minutes.</p>
+                <p className="mb-3">Abhay copies the project into a sandbox, applies this exact change, runs the build, type check and tests, and scans again. {finding.kind === "website" && "It also starts your app without internet, with and without the change, and repeats the website check on both. "}This can take up to 10 minutes.</p>
                 <VerifyButton fixId={fix.id} again={Boolean(verification)} />
               </div>
             )}
@@ -138,7 +144,7 @@ export default async function FindingPage({ params }: { params: Promise<{ id: st
               <div className="mt-5 border-t border-line pt-4">
                 <h3>Pull request</h3>
                 <p><a href={pullRequest.url} rel="noreferrer" className="wrap-anywhere">{pullRequest.url}</a></p>
-                <p>Review and merge it on GitHub. Abhay never merges.</p>
+                <p>Review and merge it on GitHub. Abhay never merges.{finding.siteFinding && " When the new version is online, check the website again."}</p>
               </div>
             )}
             {allowed.length > 0 && (

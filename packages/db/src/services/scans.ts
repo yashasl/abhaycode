@@ -4,6 +4,7 @@ import type { Scan } from "../generated/client.ts";
 import type { JobQueue } from "../queue.ts";
 import { audit, WORKER } from "./audit.ts";
 import { activeProject } from "./projects.ts";
+import { linkProject } from "./site-links.ts";
 
 export async function requestScan(db: Database, queue: JobQueue, projectId: string): Promise<Scan> {
   await activeProject(db, projectId);
@@ -50,9 +51,11 @@ export async function completeScan(db: Database, scan: Pick<Scan, "id" | "projec
         filesScanned: result.filesScanned,
         unparsedFiles: result.unparsedFiles,
         warnings: result.warnings,
+        ...(result.codeMap ? { codeMap: result.codeMap } : {}),
         endedAt: new Date(),
       },
     });
+    await linkProject(tx, scan.projectId);
     if (source.defaultBranch) await tx.project.update({ where: { id: scan.projectId }, data: { defaultBranch: source.defaultBranch } });
     await audit(tx, scan.projectId, "scan_completed", { person: WORKER, detail: `${result.findings.length} findings`, related: { type: "scan", id: scan.id } });
   });

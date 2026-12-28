@@ -1,6 +1,6 @@
 import path from "node:path";
 import { AbhayError, type Finding, showHiddenCharacters } from "@abhay/core";
-import { hashParts, isSafeRelativePath } from "@abhay/core/node";
+import { hashParts, hashSecret, isSafeRelativePath } from "@abhay/core/node";
 import { z } from "zod";
 import { CONTEXT_LINES, parseOutput } from "./convert.ts";
 
@@ -24,7 +24,7 @@ export interface SecretScan {
  * Turns Gitleaks' JSON into findings. The secrets themselves are used only in memory:
  * no finding, message or error contains them.
  */
-export async function convertGitleaksOutput(text: string, options: { folder: string; read: (file: string) => Promise<string> }): Promise<SecretScan> {
+export async function convertGitleaksOutput(text: string, options: { folder: string; read: (file: string) => Promise<string>; secretKey?: string }): Promise<SecretScan> {
   const results = parseOutput(text, outputSchema, "secret scanner");
   // A long secret can contain a shorter one, so the longest goes first.
   const parts = [...new Set(results.flatMap((result) => result.Secret.split(/\r?\n/).map((line) => line.trim())))].filter((part) => part.length >= SHORTEST_PART).sort((a, b) => b.length - a.length);
@@ -66,6 +66,7 @@ export async function convertGitleaksOutput(text: string, options: { folder: str
       endLine,
       fingerprint: hash,
       matchHash: hash,
+      ...(options.secretKey ? { secretHash: hashSecret(options.secretKey, Secret) } : {}),
       snippet: showHiddenCharacters(visible.join("\n")),
       snippetStart,
     });

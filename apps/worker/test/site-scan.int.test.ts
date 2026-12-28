@@ -60,7 +60,7 @@ afterAll(async () => {
   await rm(dataFolder, { recursive: true, force: true });
 });
 
-const siteLog = () => execFileSync("docker", ["exec", siteContainer, "sh", "-c", "cat /tmp/log 2>/dev/null; rm -f /tmp/log"], { encoding: "utf8" }).split("\n").filter(Boolean).map((line) => JSON.parse(line) as { at: number; method: string; url: string; host: string; agent: string });
+const siteLog = () => execFileSync("docker", ["exec", siteContainer, "sh", "-c", "mv /tmp/log /tmp/read 2>/dev/null && cat /tmp/read; true"], { encoding: "utf8" }).split("\n").filter(Boolean).map((line) => JSON.parse(line) as { at: number; method: string; url: string; host: string; agent: string });
 
 async function provenSite(host: string): Promise<{ id: string; proofId: string }> {
   const { site: added } = await addSite(db, { projectId, address: `http://${host}` });

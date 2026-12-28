@@ -178,3 +178,55 @@ export function ExplainSiteFinding({ findingId, needsConsent, provider: { name: 
     </div>
   );
 }
+
+/** Opens the finding of the code in which the fix is prepared. */
+export function PrepareSiteFix({ findingId }: { findingId: string }) {
+  const { run, error, busy } = useAction();
+  return (
+    <div>
+      <Button look="primary" disabled={busy} onClick={() => void run(async () => `/findings/${(await callApi<{ finding: { id: string } }>("POST", `/api/site-findings/${findingId}/fix`)).finding.id}`)}>
+        {busy ? "Opening..." : "Fix this in the code"}
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
+/** Lets a person correct the place in the code. */
+export function ChooseLink({ findingId, file, line }: { findingId: string; file: string; line: number | null }) {
+  const { run, error, busy } = useAction();
+  const [saved, setSaved] = useState(false);
+  const send = (body: object) => { setSaved(false); void run(async () => { await callApi("POST", `/api/site-findings/${findingId}/link`, body); setSaved(true); return undefined; }); };
+  return (
+    <details className="mt-4">
+      <summary className="cursor-pointer font-medium">Is this wrong? Choose the place yourself</summary>
+      <form
+        className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          send({ file: String(form.get("file") ?? ""), line: Number(form.get("line")) });
+        }}
+      >
+        <label className="grow font-medium">File, for example src/app.js<input name="file" required defaultValue={file} className="field mt-1 font-mono" autoComplete="off" spellCheck={false} /></label>
+        <label className="grid font-medium">Line<input name="line" type="number" min={1} required defaultValue={line ?? undefined} className="field mt-1 sm:w-28" /></label>
+        <Button type="submit" disabled={busy} className="shrink-0">Save this place</Button>
+      </form>
+      <Button className="mt-3" disabled={busy} onClick={() => send({ none: true })}>It is not in this project</Button>
+      <span role="status" className="ml-3 font-medium text-good">{busy ? "Saving..." : saved ? "Saved" : ""}</span>
+      <ErrorText>{error}</ErrorText>
+    </details>
+  );
+}
+
+export function CheckAgain({ findingId }: { findingId: string }) {
+  const { run, error, busy } = useAction();
+  return (
+    <div>
+      <Button disabled={busy} onClick={() => void run(async () => { await callApi("POST", `/api/site-findings/${findingId}/recheck`); return undefined; })}>
+        {busy ? "Starting..." : "Check again"}
+      </Button>
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}

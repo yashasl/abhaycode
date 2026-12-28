@@ -6,7 +6,17 @@ const TEMPLATE = "Keep the template text fixed in the code, and pass the outside
 const CODE = "Remove the evaluation completely. Parse the value as data (for example JSON, or a number that you check), or choose from a fixed list of allowed actions. A filter on the text is not enough. If the feature really needs to run code from users, return no edits and say so.";
 const TOKEN = "Compare in constant time. First check that both values are strings, then compare digests of equal length, because a constant-time comparison can throw when lengths differ.";
 
+/** For problems of the website, the marked line is where the setting belongs. */
+const SET_HEADER = "Express: add one small middleware with response.setHeader and next(), right after the app is created and before every route and static folder, so that every page gets it. Next.js: use the headers() function of the settings file with source \"/:path*\", and keep entries that are there. If Helmet is used, change its option instead. Do not add a package. Keep headers that are already set.";
+
 const ADVICE: Record<string, string> = {
+  "site-csp": `${SET_HEADER} Set Content-Security-Policy. Start with "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'". Look at the pages in the code you see: allow only the other hosts that they load from. Never use 'unsafe-inline', 'unsafe-eval' or * for scripts. If pages need inline scripts, or you cannot see what they load, say in "uncertainty" what could stop working.`,
+  "site-framing": `${SET_HEADER} Set X-Frame-Options to SAMEORIGIN.`,
+  "site-content_type": `${SET_HEADER} Set X-Content-Type-Options to nosniff.`,
+  "site-referrer": `${SET_HEADER} Set Referrer-Policy to strict-origin-when-cross-origin. If the code sets another value, change that value.`,
+  "site-hsts": `${SET_HEADER} Set Strict-Transport-Security to max-age=15552000. Do not add includeSubDomains or preload, and say in "uncertainty" that the whole site must work with https first.`,
+  "site-cookies": "Add httpOnly: true, secure: true and sameSite: \"lax\" to the options of this cookie, and keep the other options. If scripts of the page have to read the cookie, return no edits and say so.",
+  "site-cors": "Allow only a fixed list of websites, for example read from an environment variable and split at commas. An empty list must allow no other website. Never repeat the Origin header of the request without comparing it with the list.",
   "sql-injection": SQL,
   "python-sql-injection": SQL,
   "nosql-injection": "Make sure that each value from the request is a string (or number) before it goes into the query, for example with a typeof check that answers with status 400. Then an object such as {\"$ne\": null} cannot change the query. Name each field instead of passing the whole request body.",

@@ -34,6 +34,7 @@ export const getFinding = (db: Database, id: string) =>
   db.finding.findUnique({
     where: { id },
     include: {
+      siteFinding: { select: { id: true, title: true, goneAt: true, scan: { select: { host: true } } } },
       scan: { include: { project: true } },
       explanations: { orderBy: { createdAt: "desc" }, take: 1 },
       fixes: {
@@ -65,23 +66,23 @@ export const getSite = (db: Database, id: string) =>
     include: { project: true, proofs: { orderBy: { createdAt: "desc" } }, scans: { orderBy: { createdAt: "desc" }, take: 20 } },
   });
 
-export const getSiteScan = (db: Database, id: string) => db.siteScan.findUnique({ where: { id }, include: { site: { include: { project: true } }, checks: true, findings: { orderBy: { position: "asc" } } } });
+export const getSiteScan = (db: Database, id: string) => db.siteScan.findUnique({ where: { id }, include: { recheckOf: true, site: { include: { project: true } }, checks: true, findings: { orderBy: { position: "asc" } } } });
 
 export const getSiteFinding = (db: Database, id: string) =>
   db.siteFinding.findUnique({
     where: { id },
-    include: { scan: { include: { site: { include: { project: true } } } }, explanations: { orderBy: { createdAt: "desc" }, take: 5 } },
+    include: { scan: { include: { site: { include: { project: true } } } }, explanations: { orderBy: { createdAt: "desc" }, take: 5 }, link: { include: { finding: true } }, rechecks: { orderBy: { createdAt: "desc" }, take: 1, include: { checks: true, findings: true } } },
   });
 
 /** The newest finished scan of the code and of each website, as one list. */
 export async function getProjectResults(db: Database, projectId: string): Promise<ProjectResults> {
   const [codeScan, sites] = await Promise.all([
-    db.scan.findFirst({ where: { projectId, status: "completed" }, orderBy: { createdAt: "desc" }, include: { findings: true } }),
+    db.scan.findFirst({ where: { projectId, status: "completed" }, orderBy: { createdAt: "desc" }, include: { findings: { where: { kind: { not: "website" } } } } }),
     db.site.findMany({
       where: { projectId, deletingAt: null },
       orderBy: { createdAt: "asc" },
       // A scan that had to stop early also has results.
-      include: { scans: { where: { checks: { some: {} } }, orderBy: { createdAt: "desc" }, take: 1, include: { findings: { orderBy: { position: "asc" } }, checks: { where: { state: "could_not_test" } } } } },
+      include: { scans: { where: { recheckOfId: null, checks: { some: {} } }, orderBy: { createdAt: "desc" }, take: 1, include: { findings: { orderBy: { position: "asc" } }, checks: { where: { state: "could_not_test" } } } } },
     }),
   ]);
   return mergeResults(codeScan, sites);

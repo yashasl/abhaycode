@@ -17,6 +17,12 @@ it("puts code and website findings in one list, the most severe first and inform
   expect(sites).toMatchObject([{ host: "shop.example", scan: { notTested: 2 } }]);
 });
 
+it("marks what a later live check no longer found", () => {
+  const website = site([{ id: "policy", severity: "medium" }]);
+  website.scans[0]?.findings.forEach((finding) => Object.assign(finding, { goneAt: time }));
+  expect(mergeResults(null, [website]).rows).toMatchObject([{ id: "policy", gone: true }]);
+});
+
 it("works without a scan of the code or of a website", () => {
   expect(mergeResults(null, [{ id: "s", host: "a.example", scans: [] }])).toEqual({ rows: [], codeScan: null, sites: [{ id: "s", host: "a.example", scan: null }] });
 });

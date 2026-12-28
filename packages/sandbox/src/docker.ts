@@ -73,7 +73,7 @@ export interface StepOptions {
   /** Replaces the program that the image starts by itself. */
   entrypoint?: string;
   labels?: Readonly<Record<string, string>>;
-  /** Name of a Docker network. The default is no network at all. */
+  /** Name of a Docker network, or "container:" with a container to join its network. The default is no network at all. */
   network?: string;
   timeoutMs: number;
   maxOutputBytes?: number;
@@ -152,7 +152,8 @@ export class DockerSession {
       "--ulimit", "core=0",
       "--ulimit", "nofile=8192:8192",
       "--network", options.network ?? "none",
-      "--hostname", "sandbox",
+      // A container that shares the network of another one also has its name.
+      ...(options.network?.startsWith("container:") ? [] : ["--hostname", "sandbox"]),
       "--log-driver", "none",
       "--init",
       "--pull", "never",

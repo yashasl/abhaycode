@@ -15,9 +15,10 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
   const { source: wanted } = await searchParams;
   const source = wanted === "code" || wanted === "website" ? wanted : undefined;
   const { rows, codeScan, sites } = await getProjectResults(getDatabase(), project.id);
-  const open = rows.filter((row) => row.status === "open");
+  const open = rows.filter((row) => row.status === "open" && !row.gone);
+  const gone = rows.filter((row) => row.status === "open" && row.gone);
   const shown = open.filter((row) => !source || row.source === source);
-  const dismissed = rows.length - open.length;
+  const dismissed = rows.length - open.length - gone.length;
   const scannedSites = sites.flatMap((site) => (site.scan ? [{ ...site, scan: site.scan }] : []));
   const noScan = !codeScan && scannedSites.length === 0;
   const tab = (value: keyof typeof SOURCES | undefined, label: string) => (
@@ -49,6 +50,12 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
                 </li>
               ))}
             </ul>
+          )}
+          {gone.length > 0 && (
+            <section className="mt-6" aria-labelledby="gone-title">
+              <h2 id="gone-title">No longer found on the site</h2>
+              <ul className="mt-2 grid gap-1">{gone.map((row) => <li key={row.id} className="wrap-anywhere"><Link href={row.href}>{row.title}</Link> <span className="text-soft">{row.where}</span></li>)}</ul>
+            </section>
           )}
           {dismissed > 0 && <p className="mt-3 text-soft">{count(dismissed, "finding")} that you dismissed {dismissed === 1 ? "is" : "are"} not in this list.</p>}
           <section className="mt-8 grid gap-3" aria-labelledby="scans-title">

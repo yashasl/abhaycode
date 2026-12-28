@@ -1,6 +1,6 @@
 import { proposePackageUpdate } from "@abhay/sandbox";
 import { type AiAttempt, generateFix } from "@abhay/ai";
-import { AbhayError, editSchema, packageUpdate, publicErrorMessage } from "@abhay/core";
+import { AbhayError, canProposeFix, editSchema, packageUpdate, publicErrorMessage } from "@abhay/core";
 import { completeFixRequest, failFixRequest, type Prisma } from "@abhay/db";
 import { z } from "zod";
 import type { ActiveJobs, WorkerContext } from "../context.ts";
@@ -32,7 +32,7 @@ export async function runFix(context: WorkerContext, active: ActiveJobs, id: str
     return;
   }
   // Nothing is sent without the user's agreement.
-  if (finding.kind !== "code" || !project.aiConsentAt) return;
+  if (!canProposeFix(finding) || !project.aiConsentAt) return;
 
   await active.run(project.id, async (signal) => {
     const attempts = z.array(z.custom<AiAttempt>()).parse(request.attempts);

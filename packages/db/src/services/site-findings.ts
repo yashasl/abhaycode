@@ -8,7 +8,7 @@ import { activeSite } from "./sites.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 
-async function findingWithSite(db: Database | Transaction, id: string) {
+export async function findingWithSite(db: Database | Transaction, id: string) {
   const finding = await db.siteFinding.findUnique({ where: { id }, include: { scan: true } });
   if (!finding) throw notFound("finding");
   return { finding, site: await activeSite(db, finding.scan.siteId) };

@@ -78,6 +78,12 @@ Each entry gives the decision and its reason.
 - **Sending website findings to an AI needs its own agreement,** for each website and each company. The agreement for code does not count. The page builds its preview with the same function that builds the request, so both are always equal.
 - **An AI answer about a website is only text.** It is saved in its own record and cannot change a result, start a scan or dismiss anything. An answer with extra fields, or one that calls the site secure, is refused. Web addresses are taken out, because a hidden instruction could use them to lead the reader to a harmful page.
 - **At most 30 AI requests and about 150,000 tokens for each scan.**
+- **Places in the code are found by reading, never by running.** The code scan parses JavaScript, TypeScript and the settings files of Next.js, Vercel and Netlify. It is a list of known patterns, so it can miss a setting that is built in an unusual way. Then the answer is "Not found in the code", not a guess.
+- **A place is `confirmed` only when the code shows the same value, name or version as the website.** A header that nothing sets can only be `likely`. With several Express apps, Abhay asks the user to choose.
+- **Secrets on the website and in the code are compared by a keyed hash.** The key is in Abhay's data folder and not in the database, so the hashes alone cannot be used to test guesses.
+- **A website problem becomes a finding of the code before it is fixed.** So the diff, approval, sandbox and pull request are the same as for every other fix. Its text comes only from Abhay, because text of a website must not reach the AI as if it were part of the task.
+- **The app runs without any network in the sandbox.** Abhay's visitor shares the closed network of the app container, so apps that listen only on 127.0.0.1 work too. An app that needs a database usually cannot start, and then the result is `inconclusive`.
+- **Check again is a scan with one check.** So it has the same proof, agreement, speed limits and Stop button. When the page with the problem does not answer, the result says so and never counts as fixed.
 - **Old evidence is deleted, the result stays.** Without the result, a dismissed finding would come back.
 
 ## Working method

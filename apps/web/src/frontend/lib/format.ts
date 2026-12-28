@@ -13,7 +13,7 @@ export type Tone = "critical" | "high" | "medium" | "low" | "good" | "neutral";
 
 export const SEVERITY_LABELS: Record<Severity, string> = { critical: "Critical", high: "High", medium: "Medium", low: "Low" };
 
-export const KIND_LABELS: Record<FindingKind, string> = { code: "Code", package: "Package", secret: "Secret" };
+export const KIND_LABELS: Record<FindingKind, string> = { code: "Code", package: "Package", secret: "Secret", website: "Website" };
 
 export const FIX_STATUS: Record<FixStatus, { label: string; tone: Tone; meaning: string }> = {
   proposed: { label: "Waiting for your decision", tone: "medium", meaning: "Read the change and decide what to do." },

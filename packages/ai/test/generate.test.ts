@@ -30,7 +30,7 @@ describe("generating a fix", () => {
     expect(fix.explanation).toEqual({ summary: "S", impact: "I", uncertainty: "U" });
     expect(fix.proposal?.diff).toContain("+JSON.parse(req.query.x);");
     expect(fix.attempts).toEqual([{ model: "fake-model", inputTokens: 100, outputTokens: 50 }]);
-    expect(fix.promptVersion).toBe("fix-3");
+    expect(fix.promptVersion).toBe("fix-4");
   });
 
   it("sends no secrets and only plain framework versions", async () => {

@@ -3,7 +3,7 @@ import { publicErrorMessage } from "@abhay/core";
 import { completeScan, failScan } from "@abhay/db";
 import { scanProject } from "@abhay/scanners";
 import type { ActiveJobs, WorkerContext } from "../context.ts";
-import { downloadOldVersions, downloadProject } from "../files.ts";
+import { downloadOldVersions, downloadProject, secretKey } from "../files.ts";
 
 export async function runScan(context: WorkerContext, active: ActiveJobs, id: string): Promise<void> {
   const { db, limits, owner } = context;
@@ -15,7 +15,7 @@ export async function runScan(context: WorkerContext, active: ActiveJobs, id: st
       const files = await downloadProject(context, scan.project, signal);
       const older = await downloadOldVersions(context, scan.project, files.commit, signal);
       try {
-        const result = await scanProject({ root: files.root, packages: context.checkPackages, limits, owner, project: scan.projectId, signal, ...(older.folder ? { history: older.folder } : {}) });
+        const result = await scanProject({ root: files.root, packages: context.checkPackages, limits, owner, project: scan.projectId, signal, website: { secretKey: await secretKey(context) }, ...(older.folder ? { history: older.folder } : {}) });
         await completeScan(db, scan, files, { ...result, warnings: [...result.warnings, ...older.warnings] });
       } finally {
         if (older.folder) await rm(older.folder, { recursive: true, force: true });

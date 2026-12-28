@@ -87,7 +87,7 @@ describe("from import to a verified fix, through the API", () => {
     finding = await waitForFix("sql-injection");
     [firstFix] = finding.fixes;
     expect(firstFix).toMatchObject({ status: "proposed", revision: 1 });
-    expect(finding.explanations[0]).toMatchObject({ model: "fake-model", promptVersion: "fix-3" });
+    expect(finding.explanations[0]).toMatchObject({ model: "fake-model", promptVersion: "fix-4" });
     expect(await db.fixRequest.findFirst()).toMatchObject({ attempts: [{ model: "fake-model", inputTokens: 100, outputTokens: 50 }] });
   });
 

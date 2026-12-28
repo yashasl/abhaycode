@@ -12,6 +12,8 @@ export interface ResultRow {
   /** Only for websites. */
   state?: CheckState;
   status: FindingStatus;
+  /** A later live check no longer found it. */
+  gone?: boolean;
 }
 export interface ProjectResults {
   rows: ResultRow[];
@@ -27,7 +29,7 @@ interface CodeScan {
 interface SiteWithScan {
   id: string;
   host: string;
-  scans: { id: string; endedAt: Date | null; createdAt: Date; pagesChecked: number; pagesSkipped: number; checks: unknown[]; findings: { id: string; title: string; severity: Severity | null; state: CheckState; status: FindingStatus; evidence: unknown }[] }[];
+  scans: { id: string; endedAt: Date | null; createdAt: Date; pagesChecked: number; pagesSkipped: number; checks: unknown[]; findings: { id: string; title: string; severity: Severity | null; state: CheckState; status: FindingStatus; evidence: unknown; goneAt?: Date | null }[] }[];
 }
 
 const rank = (row: ResultRow): number => (row.severity ? SEVERITIES.indexOf(row.severity) : SEVERITIES.length);
@@ -35,7 +37,7 @@ const rank = (row: ResultRow): number => (row.severity ? SEVERITIES.indexOf(row.
 /** Puts the most severe results first. With the same severity, what the public can reach on the website comes before the code. */
 export function mergeResults(codeScan: CodeScan | null, sites: SiteWithScan[]): ProjectResults {
   const code = (codeScan?.findings ?? []).map((finding): ResultRow => ({ id: finding.id, source: "code", href: `/findings/${finding.id}`, title: finding.title, where: `${finding.file}:${finding.startLine}`, severity: finding.severity, status: finding.status }));
-  const website = sites.flatMap((site) => (site.scans[0]?.findings ?? []).map((finding): ResultRow => ({ id: finding.id, source: "website", href: `/site-findings/${finding.id}`, title: finding.title, where: placeOf(site.host, finding.evidence as SiteEvidence), severity: finding.severity, state: finding.state, status: finding.status })));
+  const website = sites.flatMap((site) => (site.scans[0]?.findings ?? []).map((finding): ResultRow => ({ id: finding.id, source: "website", href: `/site-findings/${finding.id}`, title: finding.title, where: placeOf(site.host, finding.evidence as SiteEvidence), severity: finding.severity, state: finding.state, status: finding.status, ...(finding.goneAt ? { gone: true } : {}) })));
   return {
     rows: [...website, ...code].sort((a, b) => rank(a) - rank(b)),
     codeScan: codeScan && { id: codeScan.id, endedAt: codeScan.endedAt },
