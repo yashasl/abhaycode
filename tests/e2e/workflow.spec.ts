@@ -181,6 +181,31 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(page.getByText("You dismissed this finding")).toBeVisible();
 
+  // From the website to the code, and one check again on the live website.
+  await page.getByRole("link", { name: "Results", exact: true }).click();
+  await page.getByRole("link", { name: "Other websites can show your pages inside theirs" }).click();
+  const place = page.getByRole("region", { name: "Where this is in your code" });
+  await expect(place.getByText("Likely", { exact: true })).toBeVisible();
+  await expect(place.getByText(/^src\/app\.js:\d+$/)).toBeVisible();
+  await place.getByText("Is this wrong? Choose the place yourself").click();
+  await place.getByLabel("File").fill("src/nothing.js");
+  await place.getByRole("button", { name: "Save this place" }).click();
+  await expect(place.getByText(/has no such file/)).toBeVisible();
+  // The browser reports the refused request. Every other error still fails this test.
+  expect(errors.splice(0)).toEqual([expect.stringContaining("status of 400")]);
+  await place.getByLabel("File").fill("src/app.js");
+  await place.getByRole("spinbutton", { name: "Line" }).fill("1");
+  await place.getByRole("button", { name: "Save this place" }).click();
+  await expect(place.getByText("Chosen by you", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Fix this in the code" })).toBeVisible();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.getByText("Checking the website again")).toBeVisible();
+  await expect(page.getByText("Still found on the site")).toBeVisible({ timeout: 120_000 });
+  await page.getByRole("button", { name: "Fix this in the code" }).click();
+  await expect(page.getByRole("heading", { name: "What has to change" })).toBeVisible();
+  await expect(page.getByText("This causes a problem on your website")).toBeVisible();
+  await page.getByRole("link", { name: "Other websites can show your pages inside theirs" }).click();
+
   // Code and website in one list, also on a small screen.
   await page.getByRole("link", { name: "Sample project" }).click();
   await page.getByRole("link", { name: "All results in one list" }).click();

@@ -19,6 +19,11 @@ export const siteSettingsSchema = z.strictObject({ keepDays: z.literal(KEEP_DAYS
 
 export const siteExplanationSchema = z.strictObject({ consent: z.boolean().default(false) });
 
+export const linkSchema = z.union([
+  z.strictObject({ none: z.literal(true) }),
+  z.strictObject({ file: z.string().trim().min(1, "Enter a file.").max(1000), line: z.number().int().min(1, "Enter a line number.").max(10_000_000) }),
+]);
+
 export const fixRequestSchema = z.strictObject({ consent: z.boolean().default(false) });
 
 export const decisionSchema = z.strictObject({

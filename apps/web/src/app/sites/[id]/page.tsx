@@ -135,7 +135,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
           <ul className="grid gap-3">
             {site.scans.map((scan) => (
               <li key={scan.id} className="panel flex flex-wrap items-center justify-between gap-3">
-                <Link href={`/site-scans/${scan.id}`} className="font-semibold">Scan of {formatTime(scan.createdAt)}</Link>
+                <Link href={`/site-scans/${scan.id}`} className="font-semibold">{scan.recheckOfId ? "One check again" : "Scan"} of {formatTime(scan.createdAt)}</Link>
                 <Badge tone={SITE_SCAN_STATUS[scan.status].tone}>{SITE_SCAN_STATUS[scan.status].label}</Badge>
               </li>
             ))}

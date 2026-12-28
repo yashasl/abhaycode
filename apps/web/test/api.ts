@@ -10,6 +10,9 @@ import * as scan from "../src/app/api/scans/[id]/route.ts";
 import * as findings from "../src/app/api/scans/[id]/findings/route.ts";
 import * as siteFindingDismiss from "../src/app/api/site-findings/[id]/dismiss/route.ts";
 import * as siteExplanations from "../src/app/api/site-findings/[id]/explanations/route.ts";
+import * as siteFindingFix from "../src/app/api/site-findings/[id]/fix/route.ts";
+import * as siteFindingLink from "../src/app/api/site-findings/[id]/link/route.ts";
+import * as siteFindingRecheck from "../src/app/api/site-findings/[id]/recheck/route.ts";
 import * as site from "../src/app/api/sites/[id]/route.ts";
 import * as verification from "../src/app/api/verifications/[id]/route.ts";
 
@@ -28,6 +31,9 @@ const ROUTES: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/verifications\/([^/]+)$/, verification],
   [/^\/api\/site-findings\/([^/]+)\/dismiss$/, siteFindingDismiss],
   [/^\/api\/site-findings\/([^/]+)\/explanations$/, siteExplanations],
+  [/^\/api\/site-findings\/([^/]+)\/fix$/, siteFindingFix],
+  [/^\/api\/site-findings\/([^/]+)\/link$/, siteFindingLink],
+  [/^\/api\/site-findings\/([^/]+)\/recheck$/, siteFindingRecheck],
   [/^\/api\/sites\/([^/]+)$/, site],
 ];
 

@@ -17,8 +17,8 @@ export default async function SiteScanPage({ params }: { params: Promise<{ id: s
   return (
     <>
       <PageHeader
-        title={`Scan of ${site.host}`}
-        trail={[{ href: "/", label: "Projects" }, { href: `/projects/${site.projectId}`, label: site.project.name }, { href: `/sites/${site.id}`, label: site.host }]}
+        title={scan.recheckOf ? `Check again: ${scan.recheckOf.title}` : `Scan of ${site.host}`}
+        trail={[{ href: "/", label: "Projects" }, { href: `/projects/${site.projectId}`, label: site.project.name }, { href: `/sites/${site.id}`, label: site.host }, ...(scan.recheckOf ? [{ href: `/site-findings/${scan.recheckOf.id}`, label: "Finding" }] : [])]}
       />
       {active && (
         <div role="status" className="mb-6">

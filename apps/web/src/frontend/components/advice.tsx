@@ -10,6 +10,10 @@ const STEPS = {
     "Load the new value from an environment variable or a secret store, and keep it out of Git.",
     "Look for signs that someone used the old value.",
   ],
+  website: [
+    "Read what the website sends now and what it should send.",
+    "Change the marked place yourself, put the new version online, and check the website again.",
+  ],
   code: [
     "Read what the scanner found. It says what to change in this file.",
     "Make the change yourself and try it, for example by building the image or running the workflow.",
@@ -20,6 +24,7 @@ const STEPS = {
 const NOTES: Record<keyof typeof STEPS, string> = {
   secret: "The value is hidden in the results, and this finding is not sent to the AI. The downloaded copy of the project still contains the value until you delete the project in Abhay.",
   package: "Packages are never sent to the AI. An update can change how your app works, so test it before you use it.",
+  website: "The AI does not propose a fix for this file.",
   code: "The AI does not propose a fix here, because Abhay cannot test changes to workflows and Dockerfiles.",
 };
 
