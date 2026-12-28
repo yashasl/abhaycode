@@ -1,0 +1,18 @@
+[
+  { "check": "https", "problem": "The site also works over http://", "state": "must_fix", "phase": 3 },
+  { "check": "hsts", "problem": "No Strict-Transport-Security header", "state": "recommended", "phase": 3 },
+  { "check": "csp", "problem": "No Content-Security-Policy on most pages", "state": "recommended", "phase": 3 },
+  { "check": "csp", "problem": "A policy on /account that allows any script", "state": "recommended", "phase": 3 },
+  { "check": "framing", "problem": "Other sites may show the pages in a frame", "state": "recommended", "phase": 3 },
+  { "check": "content_type", "problem": "No X-Content-Type-Options header", "state": "recommended", "phase": 3 },
+  { "check": "referrer", "problem": "Referrer-Policy: unsafe-url", "state": "recommended", "phase": 3 },
+  { "check": "cookies", "problem": "The login cookie has no protection", "state": "must_fix", "phase": 3 },
+  { "check": "cors", "problem": "Any origin is repeated, with credentials", "state": "must_fix", "phase": 3 },
+  { "check": "mixed_content", "problem": "A script is loaded over http://", "state": "must_fix", "phase": 3 },
+  { "check": "integrity", "problem": "A script from another host has no integrity value", "state": "recommended", "phase": 3 },
+  { "check": "libraries", "problem": "jQuery 1.12.4", "state": "recommended", "phase": 3 },
+  { "check": "secrets", "problem": "A payment key in a public script", "state": "must_fix", "phase": 3 },
+  { "check": "end_of_support", "problem": "PHP 7.4", "state": "recommended", "phase": 3 },
+  { "check": "versions", "problem": "X-Powered-By shows a version", "state": "information", "phase": 3 },
+  { "check": "exposed_files", "problem": "/.git/config can be downloaded", "state": "must_fix", "phase": 4 }
+]

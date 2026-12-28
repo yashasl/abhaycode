@@ -6,6 +6,8 @@ import { deleteProject } from "./jobs/delete-project.ts";
 import { runFix } from "./jobs/fix.ts";
 import { runPullRequest } from "./jobs/pull-request.ts";
 import { runScan } from "./jobs/scan.ts";
+import { runSiteProof } from "./jobs/site-proof.ts";
+import { runSiteScan } from "./jobs/site-scan.ts";
 import { runVerification } from "./jobs/verification.ts";
 
 export type { WorkerContext } from "./context.ts";
@@ -27,6 +29,8 @@ export async function startWorker(context: WorkerContext, databaseUrl: string): 
     verification: (id) => runVerification(context, active, id),
     "pull-request": (id) => runPullRequest(context, active, id),
     "delete-project": (id) => deleteProject(context, active, id),
+    "site-proof": (id) => runSiteProof(context, active, id),
+    "site-scan": (id) => runSiteScan(context, active, id),
   };
 
   await removeOwnerResources(context.owner);
@@ -60,23 +64,26 @@ export async function startWorker(context: WorkerContext, databaseUrl: string): 
       : name === "fix" ? await db.fixRequest.findUnique({ where: { id }, select })
       : name === "verification" ? await db.verification.findUnique({ where: { id }, select })
       : name === "pull-request" ? await db.pullRequest.findUnique({ where: { id }, select })
+      : name === "site-scan" ? await db.siteScan.findUnique({ where: { id }, select })
       : null;
-    return !record || record.status === "completed" || record.status === "failed";
+    return !record || record.status === "completed" || record.status === "failed" || record.status === "stopped";
   }
 
   // Continue what an earlier worker left unfinished. Handlers skip work that is already done.
   const unfinished = { where: { status: { in: ["queued" as const, "running" as const] } }, select: { id: true } };
-  const [scans, fixes, verifications, pullRequests, deletions] = await Promise.all([
+  const [scans, fixes, verifications, pullRequests, siteScans, deletions] = await Promise.all([
     db.scan.findMany(unfinished),
     db.fixRequest.findMany(unfinished),
     db.verification.findMany(unfinished),
     db.pullRequest.findMany(unfinished),
+    db.siteScan.findMany(unfinished),
     db.project.findMany({ where: { deletingAt: { not: null } }, select: { id: true } }),
   ]);
   for (const { id } of scans) await queue.send("scan", id);
   for (const { id } of fixes) await queue.send("fix", id);
   for (const { id } of verifications) await queue.send("verification", id);
   for (const { id } of pullRequests) await queue.send("pull-request", id);
+  for (const { id } of siteScans) await queue.send("site-scan", id);
   for (const { id } of deletions) await queue.send("delete-project", id);
 
   return {

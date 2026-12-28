@@ -40,6 +40,17 @@ export async function ensureImage(image: string): Promise<void> {
   await dockerOk(["pull", "--quiet", image], 15 * 60_000);
 }
 
+/** Whether a container with this label is running, whoever started it. */
+export const isRunning = async (label: string): Promise<boolean> => (await dockerOk(["ps", "--quiet", "--filter", `label=${label}`])) !== "";
+
+/** The "isolated" network mode came with Docker 28. An older version could leave the host reachable. */
+export async function requireIsolatedNetworks(): Promise<void> {
+  const version = await dockerOk(["version", "--format", "{{.Server.Version}}"]);
+  if (!(Number.parseInt(version, 10) >= 28)) {
+    throw new AbhayError("sandbox_failed", `Checking a website needs Docker 28 or newer. This computer has ${version}.`);
+  }
+}
+
 export type StopReason = "timeout" | "memory" | "disk" | "aborted";
 
 export interface StepOptions {
@@ -48,6 +59,7 @@ export interface StepOptions {
   volumes?: readonly { name: string; path: string; readOnly?: boolean }[];
   workdir?: string;
   env?: Readonly<Record<string, string>>;
+  labels?: Readonly<Record<string, string>>;
   /** Name of a Docker network. The default is no network at all. */
   network?: string;
   timeoutMs: number;
@@ -114,6 +126,7 @@ export class DockerSession {
     const args = [
       "--name", name,
       ...this.#labels,
+      ...Object.entries(options.labels ?? {}).flatMap(([key, value]) => ["--label", `${key}=${value}`]),
       "--user", options.trustedRoot ? "0:0" : "1000:1000",
       "--cap-drop", "ALL",
       "--security-opt", "no-new-privileges",
@@ -209,8 +222,20 @@ export class DockerSession {
     return name;
   }
 
-  async connect(network: string, container: string): Promise<void> {
-    await dockerOk(["network", "connect", network, container]);
+  async connect(network: string, container: string, alias?: string): Promise<void> {
+    await dockerOk(["network", "connect", ...(alias ? ["--alias", alias] : []), network, container]);
+  }
+
+  /** Waits until a background container has written a file, or fails when it stopped or took too long. */
+  async waitForFile(container: string, file: string): Promise<void> {
+    const wait = 'for i in $(seq 100); do [ -e "$1" ] && exit 0; sleep 0.1; done; exit 1';
+    const result = await docker(["exec", container, "sh", "-c", wait, "sh", file], 20_000);
+    if (result.code !== 0) throw new AbhayError("sandbox_failed", "A sandbox container did not start.", { cause: new Error(result.stderr.slice(0, 2000)) });
+  }
+
+  /** Stops and removes one container at once, for the Stop button. */
+  async stopContainer(name: string): Promise<void> {
+    await docker(["rm", "--force", "--volumes", name]);
   }
 
   /** Stops the current step when the volumes together use more than the disk limit. */

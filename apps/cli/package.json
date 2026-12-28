@@ -12,6 +12,7 @@
     "@abhay/github": "1.0.0",
     "@abhay/sandbox": "1.0.0",
     "@abhay/scanners": "1.0.0",
+    "@abhay/website": "1.0.0",
     "zod": "4.6.7"
   }
 }

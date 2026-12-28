@@ -6,6 +6,7 @@ import { AbhayError, canProposeFix, loadLimits, publicErrorMessage } from "@abha
 import { loadEnvFile } from "@abhay/core/node";
 import { scanProject } from "@abhay/scanners";
 import { confirmSending, formatFix } from "./ai.ts";
+import { checkSite } from "./check-site.ts";
 import { evaluate } from "./eval.ts";
 import { formatFinding, formatScanSummary, plain } from "./print.ts";
 import { withProject } from "./project.ts";
@@ -23,6 +24,11 @@ Usage:
       Explain each finding and propose a fix. Asks before code is sent to the AI.
   abhay verify <url-or-path> --fixes <file> [--finding <id>] [--approve <diff hash>]
       Show a fix saved by "review", ask for approval and test it in a sandbox.
+  abhay check-site <address> [--proof dns|file] [--confirm] [--ignore-robots] [--json]
+      Check your own live website for security problems. It only reads pages.
+      First add --proof to see how to prove that the site is yours.
+      --confirm states that you own the site or have the owner's written permission,
+      and that your hosting provider allows this test.
   abhay eval [--list] [--send-code]
       Create a scoring sheet from known findings. --list shows them without using AI.
 
@@ -83,6 +89,9 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       json: { type: "boolean", default: false },
+      proof: { type: "string" },
+      confirm: { type: "boolean", default: false },
+      "ignore-robots": { type: "boolean", default: false },
       list: { type: "boolean", default: false },
       finding: { type: "string" },
       save: { type: "string" },
@@ -108,7 +117,9 @@ async function main(): Promise<void> {
   if (command === "eval" && !target) await evaluate({ list: values.list, sendCode, ...context });
   else if (!target || rest.length > 0) throw new AbhayError("invalid_input", USAGE);
   else if (command === "scan") await scan(target, values.json, context);
-  else if (command === "review") {
+  else if (command === "check-site") {
+    await checkSite(target, { confirmed: values.confirm, followRobots: !values["ignore-robots"], json: values.json, ...(values.proof === undefined ? {} : { proof: values.proof }) }, context);
+  } else if (command === "review") {
     await review(target, { sendCode, ...(values.finding ? { finding: values.finding } : {}), ...(values.save ? { save: values.save } : {}) }, context);
   } else if (command === "verify" && values.fixes) {
     const { fixes, finding, approve } = values;

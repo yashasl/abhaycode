@@ -2,7 +2,7 @@ import { AbhayError } from "@abhay/core";
 import pg from "pg";
 import { PgBoss } from "pg-boss";
 
-export const JOB_NAMES = ["scan", "fix", "verification", "pull-request", "delete-project"] as const;
+export const JOB_NAMES = ["scan", "fix", "verification", "pull-request", "delete-project", "site-proof", "site-scan"] as const;
 export type JobName = (typeof JOB_NAMES)[number];
 
 /** A job holds only the id of a database record. The record holds all state, so a job is safe to repeat. */

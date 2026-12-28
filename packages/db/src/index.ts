@@ -7,4 +7,6 @@ export * from "./services/fixes.ts";
 export * from "./services/projects.ts";
 export * from "./services/pull-requests.ts";
 export * from "./services/scans.ts";
+export * from "./services/site-scans.ts";
+export * from "./services/sites.ts";
 export * from "./services/verifications.ts";

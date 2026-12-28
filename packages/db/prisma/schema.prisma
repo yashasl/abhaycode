@@ -80,7 +80,171 @@ model Project {
   deletingAt    DateTime?
   createdAt     DateTime    @default(now())
   scans         Scan[]
+  sites         Site[]
   auditEvents   AuditEvent[]
+}
+
+enum SiteEnvironment {
+  production
+  staging
+}
+
+enum ProofMethod {
+  dns
+  file
+}
+
+enum SiteScanStatus {
+  queued
+  running
+  completed
+  stopped
+  failed
+}
+
+enum CheckState {
+  must_fix
+  recommended
+  information
+  passed
+  could_not_test
+}
+
+enum Confidence {
+  confirmed
+  likely
+  needs_checking
+}
+
+enum ProofStatus {
+  waiting
+  verified
+  lost
+  expired
+}
+
+/// A live website that belongs to a project. A scan is allowed only after proof and consent.
+model Site {
+  id          String          @id @default(uuid()) @db.Uuid
+  projectId   String          @db.Uuid
+  project     Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scheme      String
+  /// Lowercase host, without a port.
+  host        String
+  port        Int
+  environment SiteEnvironment @default(production)
+  /// Set while the worker removes the site and its data.
+  deletingAt  DateTime?
+  createdAt   DateTime        @default(now())
+  proofs      SiteProof[]
+  consents    SiteConsent[]
+  scans       SiteScan[]
+
+  @@unique([projectId, scheme, host, port])
+  @@index([projectId])
+}
+
+/// One attempt to prove control of a site. The token is looked up again before every scan.
+model SiteProof {
+  id            String      @id @default(uuid()) @db.Uuid
+  siteId        String      @db.Uuid
+  site          Site        @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  method        ProofMethod
+  token         String
+  status        ProofStatus @default(waiting)
+  /// A short message about the last check, without anything secret.
+  detail        String?
+  expiresAt     DateTime
+  verifiedAt    DateTime?
+  lastCheckedAt DateTime?
+  createdAt     DateTime    @default(now())
+
+  @@index([siteId, createdAt])
+}
+
+/// One check of a live website.
+model SiteScan {
+  id              String         @id @default(uuid()) @db.Uuid
+  siteId          String         @db.Uuid
+  site            Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  /// Copied from the site, so only one scan of a host can be active at once, in any project.
+  host            String
+  level           String
+  status          SiteScanStatus @default(queued)
+  /// The one address that this scan was allowed to contact.
+  address         String?
+  limits          Json
+  /// The owner can switch this off for one scan.
+  followRobots    Boolean        @default(true)
+  requests        Int            @default(0)
+  pagesChecked    Int            @default(0)
+  pagesSkipped    Int            @default(0)
+  /// The first skipped addresses with the reason, without values after "?".
+  skipped         Json           @default("[]")
+  /// Names and versions of the tools that ran.
+  tools           String[]       @default([])
+  /// Normal response time of the site, measured at the start.
+  responseMs      Int?
+  /// Why the scan stopped or failed.
+  reason          String?
+  stopRequestedAt DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  createdAt       DateTime       @default(now())
+  checks          SiteCheck[]
+  findings        SiteFinding[]
+
+  @@index([siteId, createdAt])
+}
+
+/// The result of one check in one scan.
+model SiteCheck {
+  id     String     @id @default(uuid()) @db.Uuid
+  scanId String     @db.Uuid
+  scan   SiteScan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  check  String
+  state  CheckState
+  tool   String
+  /// Always set when the state is could_not_test.
+  note   String?
+
+  @@unique([scanId, check])
+}
+
+/// A problem on a website. Kept apart from Finding, which always has a file and a line.
+model SiteFinding {
+  id          String     @id @default(uuid()) @db.Uuid
+  scanId      String     @db.Uuid
+  scan        SiteScan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  check       String
+  state       CheckState
+  /// Only for must_fix and recommended.
+  severity    Severity?
+  confidence  Confidence
+  title       String
+  detail      String
+  /// Address, method, status, chosen headers and a short text. Never a page body or a secret.
+  evidence    Json
+  tools       String[]
+  fingerprint String
+  position    Int
+
+  @@unique([scanId, fingerprint])
+}
+
+/// A record that a person confirmed they may test a site at a given level.
+model SiteConsent {
+  id          String   @id @default(uuid()) @db.Uuid
+  siteId      String   @db.Uuid
+  site        Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  person      String
+  /// The scan level this consent covers: "safe", "active" or "active_changes".
+  level       String
+  textVersion String
+  text        String
+  createdAt   DateTime @default(now())
+
+  @@index([siteId, createdAt])
 }
 
 model Scan {

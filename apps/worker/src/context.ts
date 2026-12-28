@@ -1,6 +1,7 @@
 import type { AiProvider } from "@abhay/ai";
 import type { Limits } from "@abhay/core";
 import type { Database } from "@abhay/db";
+import type { DnsReader, Probe } from "@abhay/website";
 
 export interface WorkerContext {
   db: Database;
@@ -17,6 +18,12 @@ export interface WorkerContext {
   githubToken: () => string;
   /** Tests replace this to avoid real requests to GitHub. */
   fetch?: typeof globalThis.fetch;
+  /** Creates the probe that checks a site's DNS and files. Tests replace it to avoid the network. */
+  siteProbe?: () => Probe;
+  /** Reads the email and certificate records of a domain. Tests replace it to avoid the network. */
+  siteDns?: () => DnsReader;
+  /** For tests only: practice sites have private addresses. main.ts never sets this. */
+  testOnlySiteAddress?: string;
   log: (message: string) => void;
   /** Called when the worker cannot continue. */
   onFatal?: () => void;
