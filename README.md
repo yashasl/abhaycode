@@ -2,6 +2,8 @@
 
 Abhay (अभय, Sanskrit for "fearless") scans a JavaScript, TypeScript or Python project for security problems in its code, secrets left in its files and npm or Python packages with known problems. For GitHub projects, it also looks for secrets in older commits. It explains problems in the code in plain language and proposes fixes, and it can prepare updates of npm packages. You approve or reject every fix. Approved fixes are tested in an isolated sandbox and can then become a GitHub pull request.
 
+Abhay can also check your own live website. You first prove that the site is yours. Then it reads your pages slowly and reports problems in plain language. It only finds and reports: it never breaks in, floods or changes anything.
+
 **Abhay never changes, merges or deploys code silently, and it never claims that a project is secure.**
 
 Version 1.0 is for one developer who runs it on their own computer.
@@ -32,7 +34,17 @@ npm run abhay -- scan <url-or-path>
 npm run abhay -- review <url-or-path>
 npm run abhay -- verify <url-or-path> --fixes <file>
 npm run abhay -- eval --list
+npm run abhay -- check-site <address> --proof dns   # or: --proof file
+npm run abhay -- check-site <address>
 ```
+
+## Check your website
+
+1. Open a project, enter the address of your website and choose **Add website**.
+2. Prove that it is yours, with a DNS record or a small text file on the site. Abhay looks this up again before every scan.
+3. Confirm that you may test the site, and start the scan. **Stop now** ends it within seconds.
+
+This needs Docker 28 or newer. A scan sends at most 2 requests each second, reads at most 50 pages and follows `robots.txt`. It checks security headers, cookies, CORS, the redirect to HTTPS, old JavaScript libraries, keys in public files, software without security updates, and the DNS records for email and certificates.
 
 ## How the code is organized
 
@@ -46,11 +58,12 @@ apps/
 packages/
   db/                  BACKEND: database schema, migrations, job queue, rules for data changes
   core/                shared types, statuses, limits, safe paths
+  website/             website addresses, ownership proof, website checks and their data
   scanners/            Semgrep with our rules, Gitleaks, OSV-Scanner and result conversion
   ai/                  prompts, redaction, answer checks, diffs
   sandbox/             containers, limits, verification
   github/              cloning and pull requests
-fixtures/              sample projects, vulnerable on purpose
+fixtures/              sample projects and practice websites, vulnerable on purpose
 evals/                 scoring of AI fixes
 tests/                 browser tests and shared test helpers
 docs/                  setup guide, decisions, security review
@@ -85,5 +98,10 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 - Secrets are removed by pattern before code is sent to the AI. Some can be missed.
 - Containers share the kernel of your computer. A virtual machine would isolate more strongly.
 - The automatic tests use prepared AI and GitHub answers. Real requests were tried by hand with Google Gemini and a test repository, not with Anthropic.
+
+- The website check reads only pages that a visitor sees without signing in. It sends no forms and does not test the server behind the pages. It does not check the certificate, the encryption settings or exposed files yet.
+- The website check recognizes a login cookie by its name, and a library by its text or address. Both can be wrong, and libraries packed into other files can be missed.
+- The dates and library problems for the website check are saved in `packages/website/data`. Refresh them with `node scripts/update-website-data.ts`.
+- Proof of ownership was tested with practice websites only, not yet with a real domain.
 
 See the [security review](docs/security-review.md) for more.
