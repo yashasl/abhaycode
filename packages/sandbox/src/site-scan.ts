@@ -45,6 +45,8 @@ export interface SiteScanOptions {
   owner: string;
   project?: string;
   signal?: AbortSignal;
+  /** Told what the scan does now, in words for the user, and the number of pages once it is known. */
+  onProgress?: (text: string, pages?: number) => void;
   /** Practice sites have a private address and a certificate from their own authority. No setting can reach this. */
   testOnly?: { allowedAddress?: string; certificateAuthority?: string; requestsPerSecond?: number };
 }
@@ -83,7 +85,9 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
   const started = Date.now();
   /** Every live tool shares the one time limit of the scan. */
   const timeLeft = () => Math.max(1000, siteLimits.scanMs - (Date.now() - started));
+  const progress = options.onProgress ?? (() => undefined);
   try {
+    progress("Getting the scanners ready");
     await Promise.all(WEBSITE_IMAGES.map(ensureImage));
     signal?.throwIfAborted();
     const gate = await openSiteGate(session, { siteIp: target.address, siteHost: host }, siteLimits, testOnly);
@@ -118,9 +122,11 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
       traffic: TRAFFIC,
     };
     const visitor = { image: NODE_IMAGE, volumes: [gate.tools.volume], env: { VISIT_CONFIG: JSON.stringify(config) }, network: gate.network };
+    progress("Reading the pages");
     const reading = await run("The page downloader", { ...visitor, command: ["node", `${gate.tools.folder}/site-visit.ts`], volumes: [gate.tools.volume, { name: downloads, path: "/files" }], timeoutMs: siteLimits.scanMs });
     const report = readOutput(reading.stdout, siteReportSchema, "The page downloader");
     let { stopReason, requests } = report;
+    progress("Checking the pages", report.pages.length);
 
     /** When one tool fails, its checks are listed as not completed and the others continue. */
     const attempt = async <T extends ReturnType<typeof notTested>>(checks: readonly SiteCheckId[], tool: string, work: () => Promise<T>): Promise<T | ReturnType<typeof notTested>> => {
@@ -154,6 +160,7 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
 
       if (stopReason || !answered) skipped("technologies", HTTPX_TOOL);
       else {
+        progress("Recognizing the software");
         outcomes.push(
           await attempt(["technologies"], HTTPX_TOOL, async () => {
             const { stdout } = await run("httpx", {
@@ -170,6 +177,7 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
 
       if (stopReason || !answered) skipped("exposed_files", NUCLEI_TOOL);
       else {
+        progress("Looking for private files that everyone can open");
         outcomes.push(
           await attempt(["exposed_files"], NUCLEI_TOOL, async () => {
             const { templates } = loadReviewedTemplates();
@@ -217,6 +225,7 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
         skipped("tls", TESTSSL_TOOL);
         skipped("certificate", TESTSSL_TOOL);
       } else {
+        progress("Checking the certificate and the encryption");
         await gate.stop();
         outcomes.push(
           await attempt(["tls", "certificate"], TESTSSL_TOOL, async () => {
@@ -241,6 +250,7 @@ export async function scanSite(options: SiteScanOptions): Promise<SiteScanResult
         );
       }
       await gate.stop();
+      progress("Finishing the results");
       return joinOutcomes(outcomes);
     };
 

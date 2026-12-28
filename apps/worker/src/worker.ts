@@ -1,16 +1,19 @@
 import { AbhayError } from "@abhay/core";
-import { connectQueue, isMissing, type JobName, lockWorker } from "@abhay/db";
+import { connectQueue, deleteOldEvidence, isMissing, type JobName, lockWorker } from "@abhay/db";
 import { removeOwnerResources } from "@abhay/sandbox";
 import { ActiveJobs, type WorkerContext } from "./context.ts";
 import { deleteProject } from "./jobs/delete-project.ts";
 import { runFix } from "./jobs/fix.ts";
 import { runPullRequest } from "./jobs/pull-request.ts";
 import { runScan } from "./jobs/scan.ts";
+import { runSiteExplanation } from "./jobs/site-explanation.ts";
 import { runSiteProof } from "./jobs/site-proof.ts";
 import { runSiteScan } from "./jobs/site-scan.ts";
 import { runVerification } from "./jobs/verification.ts";
 
 export type { WorkerContext } from "./context.ts";
+
+const EVIDENCE_CHECK_MS = 6 * 60 * 60_000;
 
 /** Starts all job handlers. Run only one worker for each database. */
 export async function startWorker(context: WorkerContext, databaseUrl: string): Promise<{ stop: () => Promise<void> }> {
@@ -31,6 +34,7 @@ export async function startWorker(context: WorkerContext, databaseUrl: string): 
     "delete-project": (id) => deleteProject(context, active, id),
     "site-proof": (id) => runSiteProof(context, active, id),
     "site-scan": (id) => runSiteScan(context, active, id),
+    "site-explanation": (id) => runSiteExplanation(context, active, id),
   };
 
   await removeOwnerResources(context.owner);
@@ -64,6 +68,7 @@ export async function startWorker(context: WorkerContext, databaseUrl: string): 
       : name === "fix" ? await db.fixRequest.findUnique({ where: { id }, select })
       : name === "verification" ? await db.verification.findUnique({ where: { id }, select })
       : name === "pull-request" ? await db.pullRequest.findUnique({ where: { id }, select })
+      : name === "site-explanation" ? await db.siteExplanation.findUnique({ where: { id }, select })
       : name === "site-scan" ? await db.siteScan.findUnique({ where: { id }, select })
       : null;
     return !record || record.status === "completed" || record.status === "failed" || record.status === "stopped";
@@ -71,12 +76,13 @@ export async function startWorker(context: WorkerContext, databaseUrl: string): 
 
   // Continue what an earlier worker left unfinished. Handlers skip work that is already done.
   const unfinished = { where: { status: { in: ["queued" as const, "running" as const] } }, select: { id: true } };
-  const [scans, fixes, verifications, pullRequests, siteScans, deletions] = await Promise.all([
+  const [scans, fixes, verifications, pullRequests, siteScans, siteExplanations, deletions] = await Promise.all([
     db.scan.findMany(unfinished),
     db.fixRequest.findMany(unfinished),
     db.verification.findMany(unfinished),
     db.pullRequest.findMany(unfinished),
     db.siteScan.findMany(unfinished),
+    db.siteExplanation.findMany(unfinished),
     db.project.findMany({ where: { deletingAt: { not: null } }, select: { id: true } }),
   ]);
   for (const { id } of scans) await queue.send("scan", id);
@@ -84,10 +90,16 @@ export async function startWorker(context: WorkerContext, databaseUrl: string): 
   for (const { id } of verifications) await queue.send("verification", id);
   for (const { id } of pullRequests) await queue.send("pull-request", id);
   for (const { id } of siteScans) await queue.send("site-scan", id);
+  for (const { id } of siteExplanations) await queue.send("site-explanation", id);
   for (const { id } of deletions) await queue.send("delete-project", id);
+
+  const cleanUp = () => deleteOldEvidence(db, new Date()).catch((error: unknown) => log(`Old evidence could not be deleted: ${error instanceof Error ? error.name : "unknown"}`));
+  await cleanUp();
+  const cleaning = setInterval(() => void cleanUp(), EVIDENCE_CHECK_MS);
 
   return {
     async stop() {
+      clearInterval(cleaning);
       await active.stopAll();
       await queue.close();
       await lock.release();

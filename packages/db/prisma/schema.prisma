@@ -66,11 +66,11 @@ enum VerificationResult {
 }
 
 model Project {
-  id            String      @id @default(uuid()) @db.Uuid
+  id            String       @id @default(uuid()) @db.Uuid
   kind          ProjectKind
   name          String
   /// Lowercase address, or "sample". Prevents adding the same project twice.
-  sourceKey     String      @unique
+  sourceKey     String       @unique
   repositoryUrl String?
   defaultBranch String?
   /// When the user agreed to send code to the AI provider, and to which one.
@@ -78,7 +78,7 @@ model Project {
   aiConsentTo   String?
   /// Set while the worker removes the project.
   deletingAt    DateTime?
-  createdAt     DateTime    @default(now())
+  createdAt     DateTime     @default(now())
   scans         Scan[]
   sites         Site[]
   auditEvents   AuditEvent[]
@@ -133,6 +133,11 @@ model Site {
   host        String
   port        Int
   environment SiteEnvironment @default(production)
+  /// Agreement to send website findings to one AI provider. Apart from the agreement for code.
+  aiConsentAt DateTime?
+  aiConsentTo String?
+  /// Days until the evidence of a scan is deleted.
+  keepDays    Int             @default(90)
   /// Set while the worker removes the site and its data.
   deletingAt  DateTime?
   createdAt   DateTime        @default(now())
@@ -164,35 +169,39 @@ model SiteProof {
 
 /// One check of a live website.
 model SiteScan {
-  id              String         @id @default(uuid()) @db.Uuid
-  siteId          String         @db.Uuid
-  site            Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  id                String         @id @default(uuid()) @db.Uuid
+  siteId            String         @db.Uuid
+  site              Site           @relation(fields: [siteId], references: [id], onDelete: Cascade)
   /// Copied from the site, so only one scan of a host can be active at once, in any project.
-  host            String
-  level           String
-  status          SiteScanStatus @default(queued)
+  host              String
+  level             String
+  status            SiteScanStatus @default(queued)
   /// The one address that this scan was allowed to contact.
-  address         String?
-  limits          Json
+  address           String?
+  limits            Json
   /// The owner can switch this off for one scan.
-  followRobots    Boolean        @default(true)
-  requests        Int            @default(0)
-  pagesChecked    Int            @default(0)
-  pagesSkipped    Int            @default(0)
+  followRobots      Boolean        @default(true)
+  requests          Int            @default(0)
+  pagesChecked      Int            @default(0)
+  pagesSkipped      Int            @default(0)
   /// The first skipped addresses with the reason, without values after "?".
-  skipped         Json           @default("[]")
+  skipped           Json           @default("[]")
   /// Names and versions of the tools that ran.
-  tools           String[]       @default([])
+  tools             String[]       @default([])
   /// Normal response time of the site, measured at the start.
-  responseMs      Int?
+  responseMs        Int?
+  /// What the scan is doing now, in words for the user.
+  progress          String?
+  /// Set when the evidence was deleted because it was too old.
+  evidenceDeletedAt DateTime?
   /// Why the scan stopped or failed.
-  reason          String?
-  stopRequestedAt DateTime?
-  startedAt       DateTime?
-  endedAt         DateTime?
-  createdAt       DateTime       @default(now())
-  checks          SiteCheck[]
-  findings        SiteFinding[]
+  reason            String?
+  stopRequestedAt   DateTime?
+  startedAt         DateTime?
+  endedAt           DateTime?
+  createdAt         DateTime       @default(now())
+  checks            SiteCheck[]
+  findings          SiteFinding[]
 
   @@index([siteId, createdAt])
 }
@@ -213,23 +222,48 @@ model SiteCheck {
 
 /// A problem on a website. Kept apart from Finding, which always has a file and a line.
 model SiteFinding {
-  id          String     @id @default(uuid()) @db.Uuid
-  scanId      String     @db.Uuid
-  scan        SiteScan   @relation(fields: [scanId], references: [id], onDelete: Cascade)
-  check       String
-  state       CheckState
+  id            String            @id @default(uuid()) @db.Uuid
+  scanId        String            @db.Uuid
+  scan          SiteScan          @relation(fields: [scanId], references: [id], onDelete: Cascade)
+  check         String
+  state         CheckState
   /// Only for must_fix and recommended.
-  severity    Severity?
-  confidence  Confidence
-  title       String
-  detail      String
+  severity      Severity?
+  confidence    Confidence
+  title         String
+  detail        String
   /// Address, method, status, chosen headers and a short text. Never a page body or a secret.
-  evidence    Json
-  tools       String[]
-  fingerprint String
-  position    Int
+  evidence      Json
+  tools         String[]
+  fingerprint   String
+  position      Int
+  status        FindingStatus     @default(open)
+  dismissReason String?
+  explanations  SiteExplanation[]
 
   @@unique([scanId, fingerprint])
+}
+
+/// One request to the AI to explain a website finding. The answer is only text and changes nothing else.
+model SiteExplanation {
+  id            String      @id @default(uuid()) @db.Uuid
+  findingId     String      @db.Uuid
+  finding       SiteFinding @relation(fields: [findingId], references: [id], onDelete: Cascade)
+  status        JobStatus   @default(queued)
+  model         String?
+  promptVersion String?
+  inputTokens   Int         @default(0)
+  outputTokens  Int         @default(0)
+  summary       String?
+  impact        String?
+  steps         String[]    @default([])
+  uncertainty   String?
+  /// Why there is no explanation.
+  message       String?
+  createdAt     DateTime    @default(now())
+  endedAt       DateTime?
+
+  @@index([findingId, createdAt])
 }
 
 /// A record that a person confirmed they may test a site at a given level.
@@ -354,16 +388,16 @@ model Fix {
 }
 
 model Decision {
-  id        String         @id @default(uuid()) @db.Uuid
-  fixId     String         @db.Uuid
-  fix       Fix            @relation(fields: [fixId], references: [id], onDelete: Cascade)
-  action    DecisionAction
-  comment   String?
+  id         String         @id @default(uuid()) @db.Uuid
+  fixId      String         @db.Uuid
+  fix        Fix            @relation(fields: [fixId], references: [id], onDelete: Cascade)
+  action     DecisionAction
+  comment    String?
   /// The exact diff and commit the person decided on.
-  diffHash  String
+  diffHash   String
   baseCommit String
-  person    String
-  createdAt DateTime       @default(now())
+  person     String
+  createdAt  DateTime       @default(now())
 
   @@index([fixId])
 }

@@ -49,6 +49,7 @@ export async function endSiteScan(
       where: { id, status: options.from ?? { in: siteScanStatusesBefore(status) } },
       data: {
         status,
+        progress: null,
         endedAt: new Date(),
         ...(reason ? { reason } : {}),
         ...(result
@@ -58,8 +59,21 @@ export async function endSiteScan(
     });
     if (count === 0) return false;
     if (result) {
+      // The same finding may have been dismissed in the latest earlier scan of this site that reported it.
+      const { siteId } = await tx.siteScan.findUniqueOrThrow({ where: { id }, select: { siteId: true } });
+      const earlier = await tx.siteFinding.findMany({
+        where: { scan: { siteId }, scanId: { not: id }, fingerprint: { in: result.findings.map((finding) => finding.fingerprint) } },
+        orderBy: { scan: { createdAt: "asc" } },
+        select: { fingerprint: true, status: true, dismissReason: true },
+      });
+      const latest = new Map(earlier.map((finding) => [finding.fingerprint, finding]));
       await tx.siteCheck.createMany({ data: result.checks.map((check) => ({ ...check, scanId: id })) });
-      await tx.siteFinding.createMany({ data: result.findings.map(({ evidence, ...finding }, position) => ({ ...finding, evidence: JSON.parse(JSON.stringify(evidence)) as object, scanId: id, position })) });
+      await tx.siteFinding.createMany({ data: result.findings.map(({ evidence, ...finding }, position) => {
+          const before = latest.get(finding.fingerprint);
+          const dismissed = before?.status === "dismissed" ? { status: before.status, dismissReason: before.dismissReason } : {};
+          return { ...finding, ...dismissed, evidence: JSON.parse(JSON.stringify(evidence)) as object, scanId: id, position };
+        }),
+      });
     }
     const { site } = await tx.siteScan.findUniqueOrThrow({ where: { id }, include: { site: true } });
     await audit(tx, site.projectId, `site_scan_${status}`, { person: options.person ?? WORKER, detail: reason ?? site.host, related: { type: "site", id: site.id } });
