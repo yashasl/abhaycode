@@ -7,7 +7,8 @@ function collectErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
+    // Chrome reports this when the sandbox adds or removes a Docker network on the same computer.
+    if (message.type() === "error" && !message.text().endsWith("net::ERR_NETWORK_CHANGED")) errors.push(message.text());
   });
   return errors;
 }
