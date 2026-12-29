@@ -112,6 +112,29 @@ export function StartSiteScan({ siteId, statement }: { siteId: string; statement
   );
 }
 
+/** Marks a site as a staging copy after the person's own statement, or as a live site again. */
+export function MarkEnvironment({ siteId, staging, statement }: { siteId: string; staging: boolean; statement: string }) {
+  const { run, error, busy } = useAction();
+  const [confirmed, setConfirmed] = useState(false);
+  const save = (settings: object) => void run(async () => { await callApi("PATCH", `/api/sites/${siteId}`, settings); setConfirmed(false); return undefined; });
+  return (
+    <div>
+      {staging ? (
+        <Button disabled={busy} onClick={() => save({ environment: "production" })}>{busy ? "Saving..." : "This is a live site"}</Button>
+      ) : (
+        <>
+          <label className="my-3 flex items-start gap-2 font-medium">
+            <input type="checkbox" className="mt-1 size-4 shrink-0" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+            {statement}
+          </label>
+          <Button disabled={busy || !confirmed} onClick={() => save({ environment: "staging", confirmed })}>{busy ? "Saving..." : "Mark as a staging copy"}</Button>
+        </>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </div>
+  );
+}
+
 export function StopSiteScan({ scanId }: { scanId: string }) {
   const { run, error, busy } = useAction();
   return (

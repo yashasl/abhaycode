@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { DEFAULT_SITE_SCAN_LIMITS, KEEP_DAYS, PROOF_METHODS, type ProofMethod, SITE_CONSENT_TEXT } from "@abhay/core";
+import { ACTIVE_TESTS_MISSING, activeTestsRefusal, DEFAULT_SITE_SCAN_LIMITS, KEEP_DAYS, PROOF_METHODS, type ProofMethod, SITE_CONSENT_TEXT, STAGING_TEXT } from "@abhay/core";
 import { dnsChallengeName, dnsRecordValue, PROOF_FILE_PATH, proofMethodsFor, targetFromParts } from "@abhay/website";
 import { loadRecord } from "#backend/page-data.ts";
 import { getSite } from "#backend/queries.ts";
 import { AutoRefresh } from "#frontend/components/auto-refresh.tsx";
-import { CheckProof, CreateProof, DeleteSite, KeepEvidence, StartSiteScan } from "#frontend/components/site-actions.tsx";
+import { CheckProof, CreateProof, DeleteSite, KeepEvidence, MarkEnvironment, StartSiteScan } from "#frontend/components/site-actions.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { formatTime, PROOF_STATUS, SITE_SCAN_STATUS } from "#frontend/lib/format.ts";
 
@@ -39,6 +39,8 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
   const verified = site.proofs.find((proof) => proof.status === "verified");
   const active = latest && latest.status === "waiting" && latest.expiresAt > new Date() ? latest : undefined;
 
+  const staging = site.environment === "staging" && site.stagingConfirmedAt !== null;
+  const refusal = activeTestsRefusal(site.host);
   const scanning = site.scans.find((scan) => scan.status === "queued" || scan.status === "running");
 
   return (
@@ -50,7 +52,7 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
         <Facts
           items={[
             ["Address", origin],
-            ["Which copy", site.environment === "staging" ? "Staging copy" : "Live site"],
+            ["Which copy", staging ? "Staging copy" : site.environment === "staging" ? "Staging copy, not confirmed yet" : "Live site"],
             ["Ownership", verified ? <Badge key="v" tone="good">Verified</Badge> : latest ? <Badge key="s" tone={PROOF_STATUS[latest.status].tone}>{PROOF_STATUS[latest.status].label}</Badge> : "Not proved yet"],
             ["Sends findings to an AI", site.aiConsentAt ? `Yes, to ${site.aiConsentTo}. You agreed on ${formatTime(site.aiConsentAt)}` : "No, you have not agreed to this"],
           ]}
@@ -74,6 +76,17 @@ export default async function SitePage({ params }: { params: Promise<{ id: strin
               It checks the certificate and encryption, security headers, cookies, private files, old JavaScript libraries, keys in public files, error messages, and the email settings of your domain. A scan can take several minutes.
             </p>
             {scanning ? <p className="mt-3">A scan is running. <Link href={`/site-scans/${scanning.id}`}>Show it</Link></p> : <StartSiteScan siteId={site.id} statement={SITE_CONSENT_TEXT} />}
+          </section>
+          <section className="panel mt-6" aria-labelledby="active-title">
+            <h2 id="active-title">Active tests</h2>
+            <p className="mt-2 text-soft">Active tests send test inputs to find problems that reading alone cannot show. They can cause errors, so Abhay allows them only on a staging copy, and asks for a new confirmation before each scan. Tests that may change data need a second one.</p>
+            <p className="mt-2 font-medium">{ACTIVE_TESTS_MISSING}</p>
+            {refusal ? <p className="mt-3">{refusal}</p> : (
+              <div className="mt-3">
+                {staging && <p className="mb-3">You marked this as a staging copy on {formatTime(site.stagingConfirmedAt ?? new Date())}. Abhay cannot check that it holds no real customer data.</p>}
+                <MarkEnvironment siteId={site.id} staging={staging} statement={STAGING_TEXT} />
+              </div>
+            )}
           </section>
         </>
       ) : (

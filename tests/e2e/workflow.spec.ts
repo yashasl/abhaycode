@@ -143,6 +143,16 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   await page.getByRole("button", { name: "Check now" }).click();
   await expect(page.getByText("Ownership is verified")).toBeVisible();
 
+  // Marking a site as staging needs a statement, and can be taken back. Active tests cannot be started.
+  const mark = page.getByRole("button", { name: "Mark as a staging copy" });
+  await expect(mark).toBeDisabled();
+  await expect(page.getByText("Active tests are not available yet")).toBeVisible();
+  await page.getByLabel(/It holds no real customer data/).check();
+  await mark.click();
+  await expect(page.getByText(/You marked this as a staging copy on/)).toBeVisible();
+  await page.getByRole("button", { name: "This is a live site" }).click();
+  await expect(mark).toBeDisabled();
+
   const start = page.getByRole("button", { name: "Start the scan" });
   await expect(start).toBeDisabled();
   await page.getByLabel("I own this site or have the owner's written permission").check();
