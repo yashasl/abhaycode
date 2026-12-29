@@ -140,6 +140,8 @@ model Site {
   host        String
   port        Int
   environment SiteEnvironment @default(production)
+  /// When a person confirmed that this is a test copy without real customer data. Without it, active tests are refused.
+  stagingConfirmedAt DateTime?
   /// Agreement to send website findings to one AI provider. Apart from the agreement for code.
   aiConsentAt DateTime?
   aiConsentTo String?
@@ -208,6 +210,7 @@ model SiteScan {
   endedAt           DateTime?
   createdAt         DateTime       @default(now())
   checks            SiteCheck[]
+  consents          SiteConsent[]
   findings          SiteFinding[]  @relation("results")
   /// Set when this scan only repeats the check of one finding.
   recheckOfId       String?        @db.Uuid
@@ -316,10 +319,14 @@ model SiteConsent {
   person      String
   /// The scan level this consent covers: "safe", "active" or "active_changes".
   level       String
+  /// Active levels: the only scan that this consent covers.
+  scanId      String?   @db.Uuid
+  scan        SiteScan? @relation(fields: [scanId], references: [id], onDelete: Cascade)
   textVersion String
   text        String
   createdAt   DateTime @default(now())
 
+  @@unique([scanId, level])
   @@index([siteId, createdAt])
 }
 
