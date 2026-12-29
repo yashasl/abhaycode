@@ -1,12 +1,15 @@
 import {
   AbhayError,
+  activeTestsRefusal,
+  CONSENTS_FOR,
   type ProofMethod,
   PROOF_TOKEN_DAYS,
   type ScanLevel,
   SCAN_LEVELS,
-  SITE_CONSENT_TEXT,
+  SITE_CONSENT_TEXTS,
   SITE_CONSENT_VERSION,
   type SiteEnvironment,
+  STAGING_TEXT,
 } from "@abhay/core";
 import { createToken, parseTarget, proofMethodsFor } from "@abhay/website";
 import { type Database, isDuplicate, type Transaction } from "../client.ts";
@@ -49,6 +52,22 @@ export async function addSite(db: Database, input: SiteInput): Promise<{ site: S
     if (site.deletingAt) throw new AbhayError("conflict", "This site is being deleted. Try again in a moment.");
     return { site, added: false, methods };
   }
+}
+
+/**
+ * Marks a site as a staging copy, or as a live site again. Staging needs the person's own statement about its data.
+ * Marking it as live takes the statement back, and stops active tests that wait or run.
+ */
+export async function setEnvironment(db: Database, siteId: string, choice: { environment: "staging"; confirmed: boolean } | { environment: "production" }): Promise<Site> {
+  const staging = choice.environment === "staging";
+  if (staging && !choice.confirmed) throw new AbhayError("invalid_input", "Confirm that this is a test copy without real customer data.");
+  return db.$transaction(async (tx) => {
+    const site = await activeSite(tx, siteId);
+    const updated = await tx.site.update({ where: { id: siteId }, data: { environment: choice.environment, stagingConfirmedAt: staging ? new Date() : null } });
+    if (!staging) await tx.siteScan.updateMany({ where: { siteId, level: { not: "safe" }, status: { in: ["queued", "running"] } }, data: { stopRequestedAt: new Date() } });
+    await audit(tx, site.projectId, staging ? "site_marked_staging" : "site_marked_live", { detail: staging ? `${site.host}: ${STAGING_TEXT}` : site.host, related: { type: "site", id: siteId } });
+    return updated;
+  });
 }
 
 /** Deletes a site and everything stored for it. */
@@ -104,35 +123,40 @@ export async function recordProofResult(db: Database, proofId: string, result: {
 export const currentProof = (db: Database | Transaction, siteId: string): Promise<SiteProof | null> =>
   db.siteProof.findFirst({ where: { siteId, status: "verified" }, orderBy: { verifiedAt: "desc" } });
 
-/** Records that a person confirmed they may test this site at a level. */
-export async function giveConsent(db: Database, siteId: string, input: { person: string; level: ScanLevel }): Promise<SiteConsent> {
+/** Records that a person confirmed they may test this site at a level. Consent for active tests belongs to one scan. */
+export async function giveConsent(db: Transaction, siteId: string, input: { person: string; level: ScanLevel; scanId?: string }): Promise<SiteConsent> {
   if (!SCAN_LEVELS.includes(input.level)) throw new AbhayError("invalid_input", "Unknown scan level.");
+  if (input.level !== "safe" && !input.scanId) throw new AbhayError("invalid_input", "Active tests need a new confirmation for each scan.");
   const site = await activeSite(db, siteId);
-  return db.$transaction(async (tx) => {
-    const consent = await tx.siteConsent.create({
-      data: { siteId, person: input.person, level: input.level, textVersion: SITE_CONSENT_VERSION, text: SITE_CONSENT_TEXT },
-    });
-    await audit(tx, site.projectId, "site_consent_given", { person: input.person, detail: input.level, related: { type: "site", id: siteId } });
-    return consent;
+  const consent = await db.siteConsent.create({
+    data: { siteId, person: input.person, level: input.level, scanId: input.level === "safe" ? null : (input.scanId ?? null), textVersion: SITE_CONSENT_VERSION, text: SITE_CONSENT_TEXTS[input.level] },
   });
+  await audit(db, site.projectId, "site_consent_given", { person: input.person, detail: input.level, related: { type: "site", id: siteId } });
+  return consent;
 }
 
-/** The newest consent for a level, if the text version still matches. */
-export async function currentConsent(db: Database | Transaction, siteId: string, level: ScanLevel): Promise<SiteConsent | null> {
-  const consent = await db.siteConsent.findFirst({ where: { siteId, level }, orderBy: { createdAt: "desc" } });
-  return consent && consent.textVersion === SITE_CONSENT_VERSION ? consent : null;
+/** The newest consent for a level, if the text version still matches. An active level counts only for its own scan. */
+export async function currentConsent(db: Database | Transaction, siteId: string, level: ScanLevel, scanId?: string): Promise<SiteConsent | null> {
+  if (level !== "safe" && !scanId) return null;
+  const consent = await db.siteConsent.findFirst({ where: { siteId, level, ...(level === "safe" ? {} : { scanId: scanId ?? null }) }, orderBy: { createdAt: "desc" } });
+  return consent && consent.textVersion === SITE_CONSENT_VERSION && consent.text === SITE_CONSENT_TEXTS[level] ? consent : null;
 }
 
 /** Refuses a scan without a current proof and consent, or a level that the site does not allow. The server and the worker both call this. */
-export async function assertScannable(db: Database | Transaction, siteId: string, level: ScanLevel): Promise<void> {
+export async function assertScannable(db: Database | Transaction, siteId: string, level: ScanLevel, scanId?: string): Promise<void> {
   const site = await activeSite(db, siteId);
-  if (level !== "safe" && site.environment !== "staging") {
-    throw new AbhayError("invalid_input", "Active tests are allowed only on a staging copy, never on a live site.");
+  if (level !== "safe") {
+    if (site.environment !== "staging") throw new AbhayError("invalid_input", "Active tests are allowed only on a staging copy, never on a live site.");
+    if (!site.stagingConfirmedAt) throw new AbhayError("conflict", "First confirm that this staging copy holds no real customer data.");
+    const refusal = activeTestsRefusal(site.host);
+    if (refusal) throw new AbhayError("invalid_input", refusal);
   }
   if (!(await currentProof(db, siteId))) {
     throw new AbhayError("conflict", "This site has no current proof of ownership. Prove it is yours and try again.");
   }
-  if (!(await currentConsent(db, siteId, level))) {
-    throw new AbhayError("conflict", "Confirm that you may test this site before a scan can start.");
+  for (const needed of CONSENTS_FOR[level]) {
+    if (await currentConsent(db, siteId, needed, scanId)) continue;
+    if (needed === "safe") throw new AbhayError("conflict", "Confirm that you may test this site before a scan can start.");
+    throw new AbhayError("conflict", needed === "active" ? "Active tests need a new confirmation for each scan." : "Tests that may change data need a second confirmation for each scan.");
   }
 }

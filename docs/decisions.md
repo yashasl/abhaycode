@@ -84,6 +84,10 @@ Each entry gives the decision and its reason.
 - **A website problem becomes a finding of the code before it is fixed.** So the diff, approval, sandbox and pull request are the same as for every other fix. Its text comes only from Abhay, because text of a website must not reach the AI as if it were part of the task.
 - **The app runs without any network in the sandbox.** Abhay's visitor shares the closed network of the app container, so apps that listen only on 127.0.0.1 work too. An app that needs a database usually cannot start, and then the result is `inconclusive`.
 - **Check again is a scan with one check.** So it has the same proof, agreement, speed limits and Stop button. When the page with the problem does not answer, the result says so and never counts as fixed.
+- **The rules for active tests were built before the tests.** The tests themselves do not exist, and both the web API and the worker refuse them. A scan of an active level never falls back to the safe checks, because its result would look like an active one.
+- **A staging copy counts only after a person's statement** that it holds no real customer data. Choosing "Staging copy" when adding a site is not enough. Marking the site as live takes the statement back and stops active scans that wait or run.
+- **Consent for active tests belongs to one scan.** It is saved in the same step as the scan, and a rule of the database refuses it without one. Tests that may change data need two confirmations. Consent for safe checks stays valid, as before.
+- **Active tests are refused on `vercel.app` addresses,** because Vercel does not allow them on its free plan and Abhay cannot see the plan. Abhay does not recognize Vercel behind an own domain yet.
 - **Old evidence is deleted, the result stays.** Without the result, a dismissed finding would come back.
 
 ## Working method

@@ -80,7 +80,26 @@ export const KEEP_DAYS = [90, 30, 7] as const;
 /** Limits for AI explanations in one website scan. */
 export const SITE_AI_LIMITS = { requests: 30, tokens: 150_000 };
 
-/** The exact words a user confirms before any scan. Raise the version when the text changes. */
+/** The exact words a user confirms before any scan. Raise the version when a text changes. */
 export const SITE_CONSENT_VERSION = "site-consent-1";
 export const SITE_CONSENT_TEXT =
   "I own this site or have the owner's written permission, and my hosting provider allows this test.";
+/** What a user confirms for each level. Active levels need a new confirmation for every scan. */
+export const SITE_CONSENT_TEXTS: Readonly<Record<ScanLevel, string>> = {
+  safe: SITE_CONSENT_TEXT,
+  active: `${SITE_CONSENT_TEXT} Abhay may send test inputs to this staging copy, which can cause errors and fill its logs.`,
+  active_changes: "Abhay may also send forms and requests that create, change or delete data on this staging copy, and may cause it to send emails. Everything on it may be lost.",
+};
+/** The confirmations that one scan needs. Tests that may change data need the second one as well. */
+export const CONSENTS_FOR: Readonly<Record<ScanLevel, readonly ScanLevel[]>> = { safe: ["safe"], active: ["active"], active_changes: ["active", "active_changes"] };
+
+/** What a user confirms to mark a site as a staging copy. */
+export const STAGING_TEXT = "This is a test copy. It holds no real customer data, and nobody depends on it. I know that Abhay cannot check this.";
+
+/** Hosts whose provider does not allow active tests on every plan. Abhay cannot see the plan, so it refuses them all. */
+export function activeTestsRefusal(host: string): string | undefined {
+  return /(?:^|\.)vercel\.app$/i.test(host) ? "Vercel does not allow such tests on its free plan, and Abhay cannot see your plan. Use a staging copy with another provider." : undefined;
+}
+
+/** The rules for active tests exist, the tests themselves do not. The web API and the worker both refuse them with this. */
+export const ACTIVE_TESTS_MISSING = "Active tests are not available yet. Abhay can make only the safe checks.";

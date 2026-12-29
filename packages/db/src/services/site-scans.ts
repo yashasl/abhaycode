@@ -7,15 +7,26 @@ import { notFound } from "./projects.ts";
 import { linkSiteScan } from "./site-links.ts";
 import { activeSite, assertScannable, currentConsent, giveConsent } from "./sites.ts";
 
-/** Queues a scan. `confirmed` is the user's own statement that they may test this site. */
-export async function requestSiteScan(db: Database, queue: JobQueue, siteId: string, input: { level: ScanLevel; confirmed: boolean; followRobots?: boolean; recheckOfId?: string }): Promise<SiteScan> {
+/**
+ * Queues a scan. `confirmed` is the user's own statement that they may test this site, and `changesConfirmed` that data may be lost.
+ * The statement for safe checks stays valid. Those for active tests are saved together with the one scan that they allow.
+ */
+export async function requestSiteScan(db: Database, queue: JobQueue, siteId: string, input: { level: ScanLevel; confirmed: boolean; changesConfirmed?: boolean; followRobots?: boolean; recheckOfId?: string }): Promise<SiteScan> {
   const site = await activeSite(db, siteId);
-  if (input.confirmed && !(await currentConsent(db, siteId, input.level))) await giveConsent(db, siteId, { person: LOCAL_USER, level: input.level });
-  await assertScannable(db, siteId, input.level);
+  if (input.level === "safe") {
+    if (input.confirmed && !(await currentConsent(db, siteId, "safe"))) await db.$transaction((tx) => giveConsent(tx, siteId, { person: LOCAL_USER, level: "safe" }));
+    await assertScannable(db, siteId, "safe");
+  }
   let scan: SiteScan;
   try {
     scan = await db.$transaction(async (tx) => {
       const created = await tx.siteScan.create({ data: { siteId, host: site.host, level: input.level, followRobots: input.followRobots ?? true, recheckOfId: input.recheckOfId ?? null, limits: { ...DEFAULT_SITE_SCAN_LIMITS } } });
+      if (input.level !== "safe") {
+        if (input.confirmed) await giveConsent(tx, siteId, { person: LOCAL_USER, level: "active", scanId: created.id });
+        if (input.changesConfirmed) await giveConsent(tx, siteId, { person: LOCAL_USER, level: "active_changes", scanId: created.id });
+        // A refusal undoes the scan and its confirmations together.
+        await assertScannable(tx, siteId, input.level, created.id);
+      }
       await audit(tx, site.projectId, input.recheckOfId ? "site_recheck_requested" : "site_scan_requested", { detail: site.host, related: { type: "site", id: siteId } });
       return created;
     });

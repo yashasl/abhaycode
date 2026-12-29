@@ -1,4 +1,4 @@
-import { AbhayError, DEFAULT_SITE_SCAN_LIMITS, publicErrorMessage, SCAN_LEVELS, SITE_CHECK_IDS, type SiteEvidence } from "@abhay/core";
+import { AbhayError, ACTIVE_TESTS_MISSING, DEFAULT_SITE_SCAN_LIMITS, publicErrorMessage, SCAN_LEVELS, SITE_CHECK_IDS, type SiteEvidence } from "@abhay/core";
 import { assertScannable, currentProof, endSiteScan, recordProofResult } from "@abhay/db";
 import { scanSite } from "@abhay/sandbox";
 import { createDnsReader, createProbe, resolveTarget, targetFromParts, verifyProof } from "@abhay/website";
@@ -31,7 +31,9 @@ export async function runSiteScan(context: WorkerContext, active: ActiveJobs, id
       }
       const level = SCAN_LEVELS.find((known) => known === scan.level);
       if (!level) throw new AbhayError("invalid_input", "Unknown scan level.");
-      await assertScannable(db, site.id, level);
+      await assertScannable(db, site.id, level, id);
+      // Without this, a scan that only made the safe checks would look like an active one.
+      if (level !== "safe") throw new AbhayError("conflict", ACTIVE_TESTS_MISSING);
 
       // Look the proof up again on the site itself. A site can change hands at any time.
       const proof = await currentProof(db, site.id);

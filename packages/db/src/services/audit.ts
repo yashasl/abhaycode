@@ -22,6 +22,8 @@ export const AUDIT_ACTIONS = {
   site_added: "Website added",
   site_deleted: "Website removed",
   site_verified: "Website ownership verified",
+  site_marked_staging: "Website marked as a staging copy",
+  site_marked_live: "Website marked as a live site",
   site_scan_requested: "Website scan requested",
   site_scan_completed: "Website scan finished",
   site_scan_stopped: "Website scan stopped",
