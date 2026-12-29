@@ -1,11 +1,12 @@
-import { deleteSite, setKeepDays } from "@abhay/db";
+import { deleteSite, setEnvironment, setKeepDays } from "@abhay/db";
 import { accepted, readBody, route } from "#backend/http.ts";
 import { siteSettingsSchema } from "#backend/requests.ts";
 
 export const PATCH = route(async ({ request, id, db }) => {
-  const { keepDays } = await readBody(request, siteSettingsSchema);
-  await setKeepDays(db, id, keepDays);
-  return Response.json({ site: { id, keepDays } });
+  const settings = await readBody(request, siteSettingsSchema);
+  if ("keepDays" in settings) await setKeepDays(db, id, settings.keepDays);
+  else await setEnvironment(db, id, settings);
+  return Response.json({ site: { id, ...settings } });
 });
 
 export const DELETE = route(async ({ id, db }) => {

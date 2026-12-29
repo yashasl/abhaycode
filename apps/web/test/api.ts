@@ -13,6 +13,7 @@ import * as siteExplanations from "../src/app/api/site-findings/[id]/explanation
 import * as siteFindingFix from "../src/app/api/site-findings/[id]/fix/route.ts";
 import * as siteFindingLink from "../src/app/api/site-findings/[id]/link/route.ts";
 import * as siteFindingRecheck from "../src/app/api/site-findings/[id]/recheck/route.ts";
+import * as siteScans from "../src/app/api/sites/[id]/scans/route.ts";
 import * as site from "../src/app/api/sites/[id]/route.ts";
 import * as verification from "../src/app/api/verifications/[id]/route.ts";
 
@@ -35,6 +36,7 @@ const ROUTES: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/site-findings\/([^/]+)\/link$/, siteFindingLink],
   [/^\/api\/site-findings\/([^/]+)\/recheck$/, siteFindingRecheck],
   [/^\/api\/sites\/([^/]+)$/, site],
+  [/^\/api\/sites\/([^/]+)\/scans$/, siteScans],
 ];
 
 export interface ApiResult {

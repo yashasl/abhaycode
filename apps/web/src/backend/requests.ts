@@ -1,4 +1,4 @@
-import { DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, KEEP_DAYS, PROOF_METHODS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
+import { ACTIVE_TESTS_MISSING, DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, KEEP_DAYS, PROOF_METHODS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
 import { z } from "zod";
 
 export const newSiteSchema = z.strictObject({
@@ -8,14 +8,17 @@ export const newSiteSchema = z.strictObject({
 
 export const proofSchema = z.strictObject({ method: z.enum(PROOF_METHODS) });
 
-/** Only safe checks exist so far. */
-export const siteScanSchema = z.strictObject({ level: z.literal("safe"), confirmed: z.boolean().default(false), followRobots: z.boolean().default(true) });
+export const siteScanSchema = z.strictObject({ level: z.literal("safe", ACTIVE_TESTS_MISSING), confirmed: z.boolean().default(false), followRobots: z.boolean().default(true) });
 
 export const newProjectSchema = z.union([z.strictObject({ repositoryUrl: z.string().max(300) }), z.strictObject({ sample: z.literal(true) })]);
 
 export const dismissSchema = z.strictObject({ reason: z.string().trim().min(3, "Give a reason of at least 3 characters.").max(1000).transform(showHiddenCharacters) });
 
-export const siteSettingsSchema = z.strictObject({ keepDays: z.literal(KEEP_DAYS) });
+export const siteSettingsSchema = z.union([
+  z.strictObject({ keepDays: z.literal(KEEP_DAYS) }),
+  z.strictObject({ environment: z.literal("production") }),
+  z.strictObject({ environment: z.literal("staging"), confirmed: z.boolean().default(false) }),
+]);
 
 export const siteExplanationSchema = z.strictObject({ consent: z.boolean().default(false) });
 
