@@ -116,6 +116,7 @@ Tests use prepared AI answers and a copy of the GitHub API. They need no keys.
 - The automatic tests use prepared AI and GitHub answers. Real requests were tried by hand with Google Gemini and a test repository, not with Anthropic.
 
 - The website check reads only pages that a visitor sees without signing in. It sends no forms and does not test the server behind the pages. Private files are found only at known addresses, and the recognized software is a guess.
+- **Active tests do not exist yet.** So the website check cannot confirm problems such as SQL injection on a website. The code scan finds some of them in the code. You can already mark a site as a staging copy, and the rules for such tests are built and tested, but there is nothing to start.
 - The encryption check looks at settings. It does not try known attacks on them, such as Heartbleed.
 - The website check recognizes a login cookie by its name, and a library by its text or address. Both can be wrong, and libraries packed into other files can be missed.
 - The dates and library problems for the website check are saved in `packages/website/data`. Refresh them with `node scripts/update-website-data.ts`.
