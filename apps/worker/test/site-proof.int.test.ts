@@ -129,7 +129,7 @@ describe("proving ownership of a website", () => {
     // A verified proof does not run out, because every scan looks it up again. Active tests never touch a live site.
     await db.siteProof.update({ where: { id: proof.id }, data: { expiresAt: new Date(0) } });
     await expect(assertScannable(db, site.id, "safe")).resolves.toBeUndefined();
-    await giveConsent(db, site.id, { person: "tester", level: "active" });
+    await expect(giveConsent(db, site.id, { person: "tester", level: "active" })).rejects.toThrow(/new confirmation for each scan/);
     await expect(assertScannable(db, site.id, "active")).rejects.toThrow(/staging/);
   });
 
