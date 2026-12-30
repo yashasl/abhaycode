@@ -5,5 +5,6 @@ export * from "./text.ts";
 export * from "./types.ts";
 export * from "./packages.ts";
 export * from "./website.ts";
+export * from "./report.ts";
 export * from "./site-checks.ts";
 export * from "./site-links.ts";
