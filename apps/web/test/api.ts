@@ -5,6 +5,7 @@ import * as dismiss from "../src/app/api/findings/[id]/dismiss/route.ts";
 import * as fixes from "../src/app/api/findings/[id]/fixes/route.ts";
 import * as projects from "../src/app/api/projects/route.ts";
 import * as project from "../src/app/api/projects/[id]/route.ts";
+import * as projectReport from "../src/app/api/projects/[id]/report/route.ts";
 import * as projectScans from "../src/app/api/projects/[id]/scans/route.ts";
 import * as scan from "../src/app/api/scans/[id]/route.ts";
 import * as findings from "../src/app/api/scans/[id]/findings/route.ts";
@@ -21,6 +22,7 @@ type Handler = (request: Request, options?: { params: Promise<{ id?: string }> }
 const ROUTES: [RegExp, Partial<Record<string, Handler>>][] = [
   [/^\/api\/projects$/, projects],
   [/^\/api\/projects\/([^/]+)$/, project],
+  [/^\/api\/projects\/([^/]+)\/report$/, projectReport],
   [/^\/api\/projects\/([^/]+)\/scans$/, projectScans],
   [/^\/api\/scans\/([^/]+)$/, scan],
   [/^\/api\/scans\/([^/]+)\/findings$/, findings],

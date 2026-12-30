@@ -88,6 +88,8 @@ Each entry gives the decision and its reason.
 - **A staging copy counts only after a person's statement** that it holds no real customer data. Choosing "Staging copy" when adding a site is not enough. Marking the site as live takes the statement back and stops active scans that wait or run.
 - **Consent for active tests belongs to one scan.** It is saved in the same step as the scan, and a rule of the database refuses it without one. Tests that may change data need two confirmations. Consent for safe checks stays valid, as before.
 - **Active tests are refused on `vercel.app` addresses,** because Vercel does not allow them on its free plan and Abhay cannot see the plan. Abhay does not recognize Vercel behind an own domain yet.
+- **A saved report is one HTML file that loads and runs nothing.** It opens without Abhay, and the browser can print it as a PDF, so no PDF library is needed. A policy inside the file forbids scripts, images and connections, and text from a website is escaped. The Markdown version escapes links, images and HTML too.
+- **A report leaves out code, evidence and dismissed problems.** It is made to be shared. It says how many problems were left out, which checks could not be done, and that it does not mean the rest is secure.
 - **Old evidence is deleted, the result stays.** Without the result, a dismissed finding would come back.
 
 ## Working method

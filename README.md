@@ -36,6 +36,7 @@ npm run abhay -- verify <url-or-path> --fixes <file>
 npm run abhay -- eval --list
 npm run abhay -- check-site <address> --proof dns   # or: --proof file
 npm run abhay -- check-site <address>
+npm run abhay -- check-site <address> --report report.html   # or: report.md
 ```
 
 ## Check your website
@@ -45,10 +46,13 @@ npm run abhay -- check-site <address>
 3. Confirm that you may test the site, and start the scan. **Stop now** ends it within seconds.
 4. Open a result to read what it means, what Abhay saw and how to fix it. If it is not a problem, dismiss it with a reason, and later scans remember that.
 5. **All results in one list** on the project page shows the problems of your code and your websites together.
-
 6. Scan the code of the project too. Then each website result shows where it comes from in your code, for example `src/app.js:8`, and how sure Abhay is. If the place is wrong, choose the right one yourself.
 7. For headers, cookies and the setting for other websites (CORS), choose **Fix this in the code**. You review the change as for every other fix. Abhay then starts your app without internet, with and without the change, and repeats the website check on both.
 8. Put the new version online and choose **Check again**. Only this check of the live website can say "No longer found on the site".
+
+### Save a report
+
+On the page with all results, **Save the report** gives you one file with every open problem, why it matters and how to fix it. Open it in any browser to read it, or print it there as a PDF. **Save as Markdown** gives the same as text. The report has no code, no evidence and no found keys, but it names weak places, so share it only with people you trust.
 
 Every result has an explanation from Abhay itself. You can also ask an AI to explain one in more detail. Abhay first shows exactly what is sent, and asks for your agreement for that website. The name of the website, cookies and whole pages are never sent. The evidence of a scan is deleted after 90 days, or after 30 or 7 if you choose so.
 

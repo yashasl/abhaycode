@@ -25,10 +25,12 @@ Usage:
   abhay verify <url-or-path> --fixes <file> [--finding <id>] [--approve <diff hash>]
       Show a fix saved by "review", ask for approval and test it in a sandbox.
   abhay check-site <address> [--proof dns|file] [--confirm] [--ignore-robots] [--json]
+                             [--report <file>]
       Check your own live website for security problems. It only reads pages.
       First add --proof to see how to prove that the site is yours.
       --confirm states that you own the site or have the owner's written permission,
       and that your hosting provider allows this test.
+      --report saves the results in a new file that ends in .html or .md.
   abhay eval [--list] [--send-code]
       Create a scoring sheet from known findings. --list shows them without using AI.
 
@@ -95,6 +97,7 @@ async function main(): Promise<void> {
       list: { type: "boolean", default: false },
       finding: { type: "string" },
       save: { type: "string" },
+      report: { type: "string" },
       fixes: { type: "string" },
       approve: { type: "string" },
       "send-code": { type: "boolean", default: false },
@@ -118,7 +121,7 @@ async function main(): Promise<void> {
   else if (!target || rest.length > 0) throw new AbhayError("invalid_input", USAGE);
   else if (command === "scan") await scan(target, values.json, context);
   else if (command === "check-site") {
-    await checkSite(target, { confirmed: values.confirm, followRobots: !values["ignore-robots"], json: values.json, ...(values.proof === undefined ? {} : { proof: values.proof }) }, context);
+    await checkSite(target, { confirmed: values.confirm, followRobots: !values["ignore-robots"], json: values.json, ...(values.proof === undefined ? {} : { proof: values.proof }), ...(values.report === undefined ? {} : { report: values.report }) }, context);
   } else if (command === "review") {
     await review(target, { sendCode, ...(values.finding ? { finding: values.finding } : {}), ...(values.save ? { save: values.save } : {}) }, context);
   } else if (command === "verify" && values.fixes) {

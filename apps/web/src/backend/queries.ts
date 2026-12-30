@@ -1,4 +1,7 @@
+import type { Report } from "@abhay/core";
 import type { Database } from "@abhay/db";
+import { formatTime } from "#frontend/lib/format.ts";
+import { buildReport } from "./report.ts";
 import { mergeResults, type ProjectResults } from "./results.ts";
 import type { FindingFilter } from "./requests.ts";
 
@@ -74,10 +77,10 @@ export const getSiteFinding = (db: Database, id: string) =>
     include: { scan: { include: { site: { include: { project: true } } } }, explanations: { orderBy: { createdAt: "desc" }, take: 5 }, link: { include: { finding: true } }, rechecks: { orderBy: { createdAt: "desc" }, take: 1, include: { checks: true, findings: true } } },
   });
 
-/** The newest finished scan of the code and of each website, as one list. */
-export async function getProjectResults(db: Database, projectId: string): Promise<ProjectResults> {
-  const [codeScan, sites] = await Promise.all([
-    db.scan.findFirst({ where: { projectId, status: "completed" }, orderBy: { createdAt: "desc" }, include: { findings: { where: { kind: { not: "website" } } } } }),
+/** The newest finished scan of the code and of each website. */
+const newestScans = (db: Database, projectId: string) =>
+  Promise.all([
+    db.scan.findFirst({ where: { projectId, status: "completed" }, orderBy: { createdAt: "desc" }, include: { findings: { where: { kind: { not: "website" } }, orderBy: [{ severity: "asc" }, { file: "asc" }, { startLine: "asc" }] } } }),
     db.site.findMany({
       where: { projectId, deletingAt: null },
       orderBy: { createdAt: "asc" },
@@ -85,5 +88,12 @@ export async function getProjectResults(db: Database, projectId: string): Promis
       include: { scans: { where: { recheckOfId: null, checks: { some: {} } }, orderBy: { createdAt: "desc" }, take: 1, include: { findings: { orderBy: { position: "asc" } }, checks: { where: { state: "could_not_test" } } } } },
     }),
   ]);
-  return mergeResults(codeScan, sites);
+
+/** All results of a project as one list. */
+export const getProjectResults = async (db: Database, projectId: string): Promise<ProjectResults> => mergeResults(...(await newestScans(db, projectId)));
+
+/** The open results of a project as a report that can be saved. */
+export async function getProjectReport(db: Database, projectId: string): Promise<Report | null> {
+  const project = await db.project.findUnique({ where: { id: projectId } });
+  return project && buildReport(project.name, new Date(), ...(await newestScans(db, projectId)), formatTime);
 }

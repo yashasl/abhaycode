@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 import { testDatabaseUrl } from "../support/database.ts";
@@ -225,6 +226,19 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   const results = page.getByRole("list", { name: "Results", exact: true });
   await expect(results.getByRole("link", { name: "SQL injection" })).toBeVisible();
   await expect(results.getByRole("link", { name: /A secret key is in a public file/ })).toBeVisible();
+  // The saved report opens without Abhay, and has neither the key nor a way to the scanned site.
+  const saving = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Save the report" }).click();
+  const saved = await saving;
+  expect(saved.suggestedFilename()).toBe("abhay-report-sample-project.html");
+  const text = await readFile(await saved.path(), "utf8");
+  expect(text).not.toContain("9aQ2xT7bLm4VnR8kWc3ZpY6d");
+  const report = await page.context().newPage();
+  await report.setContent(text);
+  await expect(report.getByRole("heading", { name: "Security report: Sample project" })).toBeVisible();
+  for (const title of ["SQL injection", /A secret key is in a public file/]) await expect(report.getByRole("heading", { name: title }).first()).toBeVisible();
+  expect(await report.locator("a, img, script, form").count()).toBe(0);
+  await report.close();
   await page.getByRole("link", { name: /^Website \(/ }).click();
   await expect(results.getByRole("link", { name: "SQL injection" })).toHaveCount(0);
   await expect(page.getByText(/Automatic checks can miss problems and can be wrong/)).toBeVisible();

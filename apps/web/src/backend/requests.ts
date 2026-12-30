@@ -1,4 +1,4 @@
-import { ACTIVE_TESTS_MISSING, DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, KEEP_DAYS, PROOF_METHODS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
+import { ACTIVE_TESTS_MISSING, DECISION_ACTIONS, FINDING_KINDS, FINDING_STATUSES, KEEP_DAYS, PROOF_METHODS, REPORT_FORMATS, SEVERITIES, SITE_ENVIRONMENTS, showHiddenCharacters } from "@abhay/core";
 import { z } from "zod";
 
 export const newSiteSchema = z.strictObject({
@@ -41,6 +41,8 @@ export const findingFilterSchema = z.object({
   status: z.enum(FINDING_STATUSES).optional().catch(undefined),
 });
 export type FindingFilter = z.infer<typeof findingFilterSchema>;
+
+export const reportFormatSchema = z.enum(REPORT_FORMATS, "Choose the format html or md.");
 
 /** A pull request is visible to others, so the user must confirm it each time. */
 export const pullRequestSchema = z.strictObject({ confirmed: z.literal(true, "Confirm that you want to open a pull request.") });
