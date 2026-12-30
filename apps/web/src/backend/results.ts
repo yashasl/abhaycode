@@ -46,4 +46,4 @@ export function mergeResults(codeScan: CodeScan | null, sites: SiteWithScan[]): 
 }
 
 /** Most addresses are only a path. A full address already has the name of the site. */
-const placeOf = (host: string, { address = "" }: SiteEvidence): string => (address === "" || address.startsWith("/") ? `${host}${address}` : /^https?:\/\//.test(address) ? address : `${host}, ${address}`);
+export const placeOf = (host: string, { address = "" }: SiteEvidence): string => (address === "" || address.startsWith("/") ? `${host}${address}` : /^https?:\/\//.test(address) ? address : `${host}, ${address}`);
