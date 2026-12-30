@@ -1,10 +1,10 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { loadLimits, type SiteScanResult } from "@abhay/core";
+import { loadLimits, reportToHtml, type SiteScanResult } from "@abhay/core";
 import type { Probe } from "@abhay/website";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { checkSite, type CheckSiteOptions, formatSiteResult } from "../src/check-site.ts";
+import { checkSite, type CheckSiteOptions, formatSiteResult, siteReport } from "../src/check-site.ts";
 
 let folder: string;
 let printed: string;
@@ -72,4 +72,24 @@ it("prints results without control characters, and with the required words", () 
   expect(text).toContain("Checked on today with Abhay 2.0. 1 page checked, 2 skipped.");
   expect(text).toContain("We found no problems in the checks we ran. This does not mean the site is secure.");
   expect(text).toContain("--- COULD NOT TEST ---");
+});
+
+it("refuses a report that it could not save, before it asks or scans anything", async () => {
+  await expect(run("https://shop.example.com", { report: path.join(folder, "report.pdf") })).rejects.toThrow(/\.html or \.md/);
+  const existing = path.join(folder, "mine.html");
+  await writeFile(existing, "mine");
+  await expect(run("https://shop.example.com", { report: existing })).rejects.toThrow(/already exists/);
+  await expect(run("https://shop.example.com", { report: path.join(folder, "missing/report.html") })).rejects.toThrow(/no folder/);
+  await expect(run("https://shop.example.com", { report: path.join(folder, "new.html") })).rejects.toThrow(/First prove/);
+  expect(await readFile(existing, "utf8")).toBe("mine");
+});
+
+it("puts the results of a scan in a report, without what Abhay saw", () => {
+  const result: SiteScanResult = {
+    checks: [{ check: "dkim", state: "could_not_test", tool: "T", note: "No selector" }], pagesChecked: 1, pagesSkipped: 2, skipped: [], tools: ["T"], requests: 3, stopReason: "The site became slow.",
+    findings: [{ check: "csp", state: "recommended", severity: "medium", confidence: "confirmed", title: "Weak policy", detail: "D", evidence: { address: "/a", extract: "PRIVATE" }, tools: ["T"], fingerprint: "f" }],
+  };
+  const report = siteReport(result, "shop.example.com", "today");
+  expect(report).toMatchObject({ items: [{ where: "shop.example.com/a", severity: "medium" }], notTested: ["Signed email (DKIM): No selector"], sources: [expect.stringContaining("did not finish")] });
+  expect(reportToHtml(report)).not.toContain("PRIVATE");
 });

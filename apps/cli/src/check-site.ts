@@ -1,6 +1,6 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { AbhayError, CHECK_STATES, CONFIDENCE_LABELS, DEFAULT_SITE_SCAN_LIMITS, type Limits, NO_SITE_PROBLEMS, PROOF_METHODS, PROOF_TOKEN_DAYS, type ProofMethod, SITE_CONSENT_TEXT, siteCheckInfo, siteResultNotice, type SiteScanResult } from "@abhay/core";
+import { AbhayError, CHECK_STATES, CONFIDENCE_LABELS, DEFAULT_SITE_SCAN_LIMITS, type Limits, NO_SITE_PROBLEMS, PROOF_METHODS, PROOF_TOKEN_DAYS, type ProofMethod, type Report, reportToHtml, reportToMarkdown, SITE_CONSENT_TEXT, siteCheckInfo, siteResultNotice, type SiteScanResult } from "@abhay/core";
 import { readSetting, REPOSITORY_ROOT } from "@abhay/core/node";
 import { scanSite } from "@abhay/sandbox";
 import { createDnsReader, createProbe, createToken, dnsChallengeName, dnsRecordValue, type DnsReader, parseTarget, type Probe, PROOF_FILE_PATH, proofMethodsFor, resolveTarget, verifyProof } from "@abhay/website";
@@ -19,6 +19,8 @@ export interface CheckSiteOptions {
   confirmed: boolean;
   followRobots: boolean;
   json: boolean;
+  /** Also saves a report in this new file, which ends in .html or .md. */
+  report?: string;
 }
 export interface CheckSiteContext {
   limits: Limits;
@@ -59,10 +61,33 @@ export function formatSiteResult(result: SiteScanResult, origin: string, date: s
   return plain(`${lines.join("\n")}\n`);
 }
 
+/** Fails before a scan, not after it, when the report could not be saved. */
+async function checkReportFile(file: string): Promise<void> {
+  if (!/\.(?:html|md)$/i.test(file)) throw new AbhayError("invalid_input", "The name of the report must end in .html or .md.");
+  if (await stat(file).then(() => true, () => false)) throw new AbhayError("invalid_input", `The file ${file} already exists. Choose another name for the report.`);
+  if (!(await stat(path.dirname(path.resolve(file))).then((folder) => folder.isDirectory(), () => false))) throw new AbhayError("invalid_input", `There is no folder for the report ${file}.`);
+}
+
+export function siteReport(result: SiteScanResult, host: string, date: string): Report {
+  return {
+    name: host,
+    date,
+    items: result.findings.map((finding) => {
+      const { why, fix } = siteCheckInfo(finding.check) ?? {};
+      const { address = "" } = finding.evidence;
+      return { title: finding.title, source: "website", where: address.startsWith("/") ? `${host}${address}` : address || host, ...(finding.severity ? { severity: finding.severity } : {}), detail: finding.detail, ...(why && fix ? { why, fix } : {}), confidence: CONFIDENCE_LABELS[finding.confidence] };
+    }),
+    sources: [`${host}: ${siteResultNotice(date, result.pagesChecked, result.pagesSkipped)}${result.stopReason ? ` The scan did not finish: ${result.stopReason}` : ""}`],
+    notTested: result.checks.filter((check) => check.state === "could_not_test").map(({ check, note }) => `${siteCheckInfo(check)?.title ?? check}${note ? `: ${note}` : ""}`),
+    leftOut: [],
+  };
+}
+
 /** Checks one website, under the same rules as the web app: a proof that is looked up again each time, and a confirmation. */
 export async function checkSite(address: string, options: CheckSiteOptions, context: CheckSiteContext): Promise<SiteScanResult | undefined> {
   const { limits, signal, print = console.log } = context;
   const target = parseTarget(address);
+  if (options.report !== undefined) await checkReportFile(options.report);
   const methods = proofMethodsFor(target.host);
   const folder = context.dataFolder ?? path.resolve(REPOSITORY_ROOT, readSetting("ABHAY_DATA_FOLDER") ?? ".data");
   const file = path.join(folder, "site-proofs.json");
@@ -129,6 +154,13 @@ export async function checkSite(address: string, options: CheckSiteOptions, cont
   const resolved = await resolveTarget(target, probe, testOnly);
   console.error("Checking the website. This can take several minutes. Press Ctrl+C to stop...");
   const result = await scanSite({ target: resolved, limits, siteLimits: DEFAULT_SITE_SCAN_LIMITS, followRobots: options.followRobots, dns: context.dns ?? createDnsReader(), owner: "cli", signal, testOnly });
-  print(options.json ? JSON.stringify({ website: target.origin, checkedAt: new Date().toISOString(), ...result }, null, 2) : formatSiteResult(result, target.origin, new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })));
+  const date = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  print(options.json ? JSON.stringify({ website: target.origin, checkedAt: new Date().toISOString(), ...result }, null, 2) : formatSiteResult(result, target.origin, date));
+  if (options.report !== undefined) {
+    const report = siteReport(result, target.host, date);
+    // "wx" never replaces a file that appeared in the meantime.
+    await writeFile(options.report, /\.md$/i.test(options.report) ? reportToMarkdown(report) : reportToHtml(report), { flag: "wx", mode: 0o600 });
+    console.error(`Saved the report in ${options.report}.`);
+  }
   return result;
 }
