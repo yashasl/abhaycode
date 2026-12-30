@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getDatabase } from "#backend/connections.ts";
 import { loadRecord } from "#backend/page-data.ts";
 import { getProject, getProjectResults } from "#backend/queries.ts";
-import { Badge, Empty, Notice, PageHeader } from "#frontend/components/ui.tsx";
+import { Badge, DownloadLink, Empty, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { count, formatTime, SEVERITY_LABELS } from "#frontend/lib/format.ts";
 
 export const metadata = { title: "All results" };
@@ -31,6 +31,11 @@ export default async function ResultsPage({ params, searchParams }: { params: Pr
         <Empty title="No results yet">Scan the code or a website of this project first.</Empty>
       ) : (
         <>
+          <div className="mb-6 flex flex-wrap items-center gap-3">
+            <DownloadLink look="primary" href={`/api/projects/${project.id}/report?format=html`}>Save the report</DownloadLink>
+            <DownloadLink href={`/api/projects/${project.id}/report?format=md`}>Save as Markdown</DownloadLink>
+            <p className="text-sm text-soft">One file with every open result and how to fix it. Open it in a browser to read it or to print it as a PDF.</p>
+          </div>
           <nav aria-label="Show results from" className="mb-4 flex flex-wrap gap-4">
             {tab(undefined, `Everything (${open.length})`)}
             {(["website", "code"] as const).map((value) => <span key={value}>{tab(value, `${SOURCES[value]} (${open.filter((row) => row.source === value).length})`)}</span>)}

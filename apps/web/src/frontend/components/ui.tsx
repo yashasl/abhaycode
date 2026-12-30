@@ -26,6 +26,11 @@ export const Button = ({ look = "plain", className = "", ...props }: ComponentPr
   <button type="button" className={`rounded-md border px-4 py-2 font-medium disabled:opacity-60 ${BUTTONS[look]} ${className}`} {...props} />
 );
 
+/** Looks like a button and saves a file. */
+export const DownloadLink = ({ look = "plain", ...props }: ComponentProps<"a"> & { look?: keyof typeof BUTTONS }) => (
+  <a download className={`rounded-md border px-4 py-2 font-medium no-underline ${BUTTONS[look]}`} {...props} />
+);
+
 export const Notice = ({ tone = "neutral", title, children }: { tone?: Tone; title?: string; children?: ReactNode }) => (
   <div className={`rounded-md border-l-4 bg-inset px-4 py-3 ${TONES[tone]}`}>
     {title && <p className="font-semibold">{title}</p>}
