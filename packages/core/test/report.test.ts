@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { countSeverities, NOTHING_FOUND, REPORT_NOTICE, type Report, reportToHtml, sortItems } from "../src/index.ts";
+import { countSeverities, escapeMarkdown, NOTHING_FOUND, REPORT_NOTICE, type Report, reportToHtml, reportToMarkdown, sortItems } from "../src/index.ts";
 
-export const HOSTILE = `</p><script>alert(1)</script><img src=x onerror="alert(1)"> [open](https://bad.example) ![x](https://bad.example/x.png) \u202e`;
+const HOSTILE = `</p><script>alert(1)</script><img src=x onerror="alert(1)"> [open](https://bad.example) ![x](https://bad.example/x.png) \u202e`;
 const report: Report = {
   name: "Shop",
   date: "30 Dec 2026",
@@ -42,5 +42,23 @@ describe("HTML report", () => {
     const html = reportToHtml({ ...report, items: [], notTested: [], leftOut: [] });
     expect(html).toContain(NOTHING_FOUND);
     expect(html).not.toContain("Could not be checked");
+  });
+});
+
+describe("Markdown report", () => {
+  it("shows every part, the most severe first", () => {
+    const text = reportToMarkdown(report);
+    for (const part of ["# Security report: Shop", "### 1. SQL injection", "Critical, code, src/a.js:3", "**How to fix it:** Send a policy.", "## Could not be checked", REPORT_NOTICE]) expect(text).toContain(part);
+    expect(reportToMarkdown({ ...report, items: [] })).toContain(NOTHING_FOUND);
+  });
+
+  it("escapes links, images, HTML and line breaks from a website", () => {
+    const text = reportToMarkdown(hostile);
+    // Nothing that starts a link, an image or a tag is left without its backslash.
+    expect(text).not.toMatch(/(?<!\\)[[\]<]/);
+    expect(text).not.toMatch(/https?:\/\//);
+    expect(text).toContain("[U+202E\\]".replace("[", "\\["));
+    expect(escapeMarkdown("a\n# b")).toBe("a # b");
+    expect(["# a", "- a", "1. a", "www.bad.example", "a_b`c`"].map(escapeMarkdown)).toEqual(["\\# a", "\\- a", "1\\. a", "www\\.bad.example", "a\\_b\\`c\\`"]);
   });
 });

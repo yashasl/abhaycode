@@ -29,6 +29,9 @@ export interface Report {
   leftOut: string[];
 }
 
+export const REPORT_FORMATS = ["html", "md"] as const;
+export type ReportFormat = (typeof REPORT_FORMATS)[number];
+
 export const REPORT_NOTICE = "Automatic checks can miss problems and can be wrong. This report does not mean that everything else is secure. It names weak places, so share it only with people you trust.";
 export const NOTHING_FOUND = "Abhay found no open problems in the checks it ran. This does not mean that everything is secure.";
 
@@ -92,4 +95,40 @@ ${items.length > 0 ? items.map(article).join("\n") : `<p>${e(NOTHING_FOUND)}</p>
 ${list("Could not be checked", report.notTested)}${list("Not in this list", report.leftOut)}${list("Where these results come from", report.sources)}</body>
 </html>
 `;
+}
+
+/** Characters that mean something in Markdown are escaped, so a website cannot add links, images or HTML. */
+export const escapeMarkdown = (text: string): string =>
+  showHiddenCharacters(text)
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[\\`*_[\]<>|~&]/g, "\\$&")
+    // Many programs turn plain addresses into links.
+    .replace(/:\/\//g, "\\://")
+    .replace(/\bwww\./gi, (start) => `${start.slice(0, -1)}\\.`)
+    // At the start of a line, these make a heading or a list.
+    .replace(/^[-+=#]/, "\\$&")
+    .replace(/^(\d+)([.)])/, "$1\\$2");
+
+/** The same report as text, for example for an issue or a note next to the code. */
+export function reportToMarkdown(report: Report): string {
+  const e = escapeMarkdown;
+  const items = sortItems(report.items);
+  const line = (label: string, text: string | undefined) => (text ? [`**${label}:** ${e(text)}`, ""] : []);
+  const list = (title: string, entries: readonly string[]) => (entries.length > 0 ? [`## ${title}`, "", ...entries.map((entry) => `- ${e(entry)}`), ""] : []);
+  return [
+    `# Security report: ${e(report.name)}`, "",
+    `Made with Abhay on ${e(report.date)}`, "",
+    `**Open results:** ${countSeverities(items)}`, "",
+    `> ${REPORT_NOTICE}`, "",
+    "## Results", "",
+    ...(items.length === 0 ? [NOTHING_FOUND, ""] : []),
+    ...items.flatMap((item, index) => [
+      `### ${index + 1}. ${e(item.title)}`, "",
+      `${severityLabel(item.severity)}, ${item.source === "code" ? "code" : "website"}, ${e(item.where)}`, "",
+      e(item.detail), "",
+      ...line("Why it matters", item.why), ...line("How to fix it", item.fix), ...line("How sure", item.confidence),
+    ]),
+    ...list("Could not be checked", report.notTested), ...list("Not in this list", report.leftOut), ...list("Where these results come from", report.sources),
+  ].join("\n");
 }
