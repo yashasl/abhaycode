@@ -64,7 +64,7 @@ describe.concurrent("hostile projects", () => {
   it("stops a project that fills the disk", async () => {
     const report = await attack("disk", { diskMb: 300 });
     expect(report.result).toBe("inconclusive");
-    expect(report.reason).toContain("disk limit");
+    expect(report.reason, log(report)).toContain("disk limit");
   });
 
   it("shortens and cleans endless logs", async () => {
