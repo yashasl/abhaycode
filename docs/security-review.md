@@ -24,6 +24,6 @@ The developer's own comparison with sections 8 to 10 of the master prompt. No ou
 Two details differ from the master prompt:
 
 - Each verification uses two volumes. The fix is applied to its own copy before any project code runs, so the original code cannot tamper with it.
-- A helper container measures disk use as root with one read-only capability. It never runs project code.
+- A helper container measures disk use as root with one read-only capability. It never runs project code. It measures once a second and once more after every step that can write, so a step that fills the disk and ends quickly is found too. **Gap:** within one second, a step can still write more than the limit.
 
 "Verified" depends on the rules and on the tests of the project. It does not show that a project is secure.
