@@ -62,6 +62,9 @@ export async function requireIsolatedNetworks(): Promise<void> {
   }
 }
 
+/** Exit code of the size check when the disk limit is reached. */
+const DISK_FULL = 42;
+
 export type StopReason = "timeout" | "memory" | "disk" | "aborted";
 
 export interface StepOptions {
@@ -103,7 +106,7 @@ export class DockerSession {
   readonly #background: Promise<unknown>[] = [];
   #counter = 0;
   #diskExceeded = false;
-  #watchesDisk = false;
+  #diskWatcher: string | undefined;
 
   constructor(options: { owner: string; project?: string; limits: Limits; signal?: AbortSignal }) {
     this.#labels = ["--label", `${LABEL}=${options.owner}`, "--label", `abhay.session=${this.id}`];
@@ -205,11 +208,9 @@ export class DockerSession {
       settled = true;
       if (!stopped) {
         const oom = await docker(["inspect", "--format", "{{.State.OOMKilled}}", name]);
-        if (oom.stdout.trim() === "true") {
-          // Data that waits to be written also uses memory, so a full disk can look like full memory. The disk is measured every second.
-          for (let wait = 0; wait < 25 && this.#watchesDisk && !this.#diskExceeded; wait += 1) await new Promise((resolve) => setTimeout(resolve, 200));
-          stopped = this.#diskExceeded ? "disk" : "memory";
-        }
+        // Data that waits to be written also uses memory, so a full disk can look like full memory. The disk goes first.
+        if (options.volumes?.some((volume) => !volume.readOnly) && (await this.#diskIsFull())) stopped = "disk";
+        else if (oom.stdout.trim() === "true") stopped = "memory";
       }
       // 125 means that Docker itself failed, for example because an image is missing.
       if (result.code === 125 && !stopped) {
@@ -255,20 +256,36 @@ export class DockerSession {
 
   /** Stops the current step when the volumes together use more than the disk limit. */
   async watchDisk(volumes: readonly string[]): Promise<void> {
-    const script = `while sleep 1; do used=$(du -smc /watch/* 2>/dev/null | tail -n 1 | cut -f 1); [ "\${used:-0}" -gt ${this.#limits.diskMb} ] && exit 42; done`;
     const name = await this.startBackground({
       image: NODE_IMAGE,
-      command: ["sh", "-c", script],
+      command: ["sh", "-c", `while sleep 1; do ${this.#measureDisk()}; done`],
       volumes: volumes.map((volume, index) => ({ name: volume, path: `/watch/${index}`, readOnly: true })),
       // Project code can make folders unreadable to its own user. This lets the size check read them anyway.
       trustedRoot: { capability: "DAC_READ_SEARCH" },
     });
-    this.#watchesDisk = true;
+    this.#diskWatcher = name;
     this.#background.push(
       docker(["wait", name], this.#limits.verificationMs * 2).then((result) => {
-        if (result.stdout.trim() === "42") this.#diskExceeded = true;
+        if (result.stdout.trim() === String(DISK_FULL)) this.#diskExceeded = true;
       }),
     );
+  }
+
+  /** Shell code that ends with `DISK_FULL` when the volumes are over the limit. */
+  #measureDisk(): string {
+    return `used=$(du -smc /watch/* 2>/dev/null | tail -n 1 | cut -f 1); [ "\${used:-0}" -gt ${this.#limits.diskMb} ] && exit ${DISK_FULL}`;
+  }
+
+  /** Measures once more after a step, because a step can fill the disk and end before the next regular measurement. */
+  async #diskIsFull(): Promise<boolean> {
+    if (!this.#diskWatcher || this.#diskExceeded) return this.#diskExceeded;
+    const { code } = await docker(["exec", this.#diskWatcher, "sh", "-c", `${this.#measureDisk()}; exit 0`]);
+    if (code === DISK_FULL) this.#diskExceeded = true;
+    if (code === 0 || code === DISK_FULL) return this.#diskExceeded;
+    // The watcher ends when it finds a full disk itself. Its result can arrive a moment later.
+    for (let wait = 0; wait < 25 && !this.#diskExceeded && !this.#signal?.aborted; wait += 1) await new Promise((resolve) => setTimeout(resolve, 200));
+    if (this.#diskExceeded || this.#signal?.aborted) return this.#diskExceeded;
+    throw new AbhayError("sandbox_failed", "The disk use of the sandbox could not be measured.");
   }
 
   /** Copies a host folder into `<volume>/<destination>` as a tar stream. Nothing on the host is mounted. */
