@@ -109,5 +109,8 @@ export const getProjectResults = async (db: Database, projectId: string): Promis
 /** The open results of a project as a report that can be saved. */
 export async function getProjectReport(db: Database, projectId: string): Promise<Report | null> {
   const project = await db.project.findUnique({ where: { id: projectId } });
-  return project && buildReport(project.name, new Date(), ...(await newestScans(db, projectId)), formatTime);
+  if (!project) return null;
+  const [codeScan, sites] = await newestScans(db, projectId);
+  const compared = await Promise.all(sites.map(async (site) => ({ ...site, changes: site.scans[0] ? await getSiteChanges(db, site.scans[0].id) : null })));
+  return buildReport(project.name, new Date(), codeScan, compared, formatTime);
 }

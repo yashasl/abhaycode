@@ -11,10 +11,11 @@ const report: Report = {
     { title: "SQL injection", source: "code", where: "src/a.js:3", severity: "critical", detail: "Text becomes part of a query." },
   ],
   sources: ["Code, 30 Dec 2026"],
+  changes: ["shop.example: 1 no longer found"],
   notTested: ["Signed email (DKIM): no selector"],
   leftOut: ["1 finding that you dismissed"],
 };
-const hostile: Report = { name: HOSTILE, date: HOSTILE, items: [{ title: HOSTILE, source: "website", where: HOSTILE, severity: "low", detail: HOSTILE, why: HOSTILE, fix: HOSTILE, confidence: HOSTILE }], sources: [HOSTILE], notTested: [HOSTILE], leftOut: [HOSTILE] };
+const hostile: Report = { name: HOSTILE, date: HOSTILE, items: [{ title: HOSTILE, source: "website", where: HOSTILE, severity: "low", detail: HOSTILE, why: HOSTILE, fix: HOSTILE, confidence: HOSTILE }], sources: [HOSTILE], changes: [HOSTILE], notTested: [HOSTILE], leftOut: [HOSTILE] };
 
 it("puts the most severe results first and counts them", () => {
   expect(sortItems(report.items).map((item) => item.title)).toEqual(["SQL injection", "Weak policy", "Shown software"]);
@@ -25,7 +26,7 @@ it("puts the most severe results first and counts them", () => {
 describe("HTML report", () => {
   it("shows every part", () => {
     const html = reportToHtml(report);
-    for (const text of ["Security report: Shop", "1 critical, 1 medium, 1 information", "src/a.js:3", "<strong>How to fix it:</strong> Send a policy.", "Could not be checked", "no selector", "1 finding that you dismissed", REPORT_NOTICE]) expect(html).toContain(text);
+    for (const text of ["Security report: Shop", "1 critical, 1 medium, 1 information", "src/a.js:3", "<strong>How to fix it:</strong> Send a policy.", "Since the scan before", "1 no longer found", "Could not be checked", "no selector", "1 finding that you dismissed", REPORT_NOTICE]) expect(html).toContain(text);
     expect(html.indexOf("SQL injection")).toBeLessThan(html.indexOf("Weak policy"));
   });
 
@@ -48,7 +49,7 @@ describe("HTML report", () => {
 describe("Markdown report", () => {
   it("shows every part, the most severe first", () => {
     const text = reportToMarkdown(report);
-    for (const part of ["# Security report: Shop", "### 1. SQL injection", "Critical, code, src/a.js:3", "**How to fix it:** Send a policy.", "## Could not be checked", REPORT_NOTICE]) expect(text).toContain(part);
+    for (const part of ["# Security report: Shop", "### 1. SQL injection", "Critical, code, src/a.js:3", "**How to fix it:** Send a policy.", "## Since the scan before", "## Could not be checked", REPORT_NOTICE]) expect(text).toContain(part);
     expect(reportToMarkdown({ ...report, items: [] })).toContain(NOTHING_FOUND);
   });
 

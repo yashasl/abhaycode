@@ -257,6 +257,7 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   await report.setContent(text);
   await expect(report.getByRole("heading", { name: "Security report: Sample project" })).toBeVisible();
   for (const title of ["SQL injection", /A secret key is in a public file/]) await expect(report.getByRole("heading", { name: title }).first()).toBeVisible();
+  await expect(report.getByText("No longer found on shop.example.com: An old problem")).toBeVisible();
   expect(await report.locator("a, img, script, form").count()).toBe(0);
   await report.close();
   await page.getByRole("link", { name: /^Website \(/ }).click();

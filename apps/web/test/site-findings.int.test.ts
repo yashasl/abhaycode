@@ -146,6 +146,9 @@ it("saves a report as a file, with text of the website as plain text and without
   const markdown = await get("?format=md");
   expect(markdown.headers.get("content-type")).toContain("text/markdown");
   expect(await markdown.text()).toContain("\\<img src=x\\>");
+  expect(text).not.toContain("Since the scan before");
+  await saveScan([finding("b")]);
+  expect(await (await get("?format=md")).text()).toMatch(/compared with .*No longer found: 1, Still there: 1/);
   expect((await get("?format=pdf")).status).toBe(400);
   expect((await api("GET", `/api/projects/${crypto.randomUUID()}/report`)).status).toBe(404);
   expect((await api("GET", `/api/projects/${projectId}/report`, undefined, { host: "evil.example" })).status).toBe(403);

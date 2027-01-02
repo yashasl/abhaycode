@@ -34,3 +34,12 @@ it("never holds code or evidence", () => {
 it("says when nothing was scanned", () => {
   expect(buildReport("Shop", time, null, [{ host: "shop.example", scans: [] }], day)).toMatchObject({ items: [], sources: ["Code: not scanned yet.", "shop.example: not scanned yet."] });
 });
+
+it("names what is new and what is gone since the scan before", () => {
+  const changes = { previous: { endedAt: time, createdAt: time }, added: [{ title: "Weak policy" }], gone: [{ title: "Old problem" }], still: [{ title: "S" }, { title: "T" }], notCheckedBefore: [], notCheckedAgain: [{ title: "U" }] };
+  expect(buildReport("Shop", time, null, [{ ...site([found()]), changes }, site([])], day).changes).toEqual([
+    "shop.example, compared with 2026-12-30. New: 1, No longer found: 1, Still there: 2, Not checked again: 1.",
+    "New on shop.example: Weak policy",
+    "No longer found on shop.example: Old problem",
+  ]);
+});
