@@ -1,4 +1,4 @@
-import type { CheckState, FindingKind, FixStatus, JobStatus, ProofStatus, Severity, SiteScanStatus, VerificationResult } from "@abhay/core";
+import type { CheckState, FindingKind, FixStatus, JobStatus, ProofStatus, Severity, SiteChanges, SiteScanStatus, VerificationResult } from "@abhay/core";
 
 export const formatTime = (time: Date): string => time.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "medium" });
 
@@ -59,3 +59,12 @@ export const SITE_SCAN_STATUS: Record<SiteScanStatus, { label: string; tone: Ton
   ...JOB_STATUS,
   stopped: { label: "Stopped", tone: "neutral" },
 };
+
+/** Groups of the comparison with the scan before, in the order of the page. */
+export const CHANGE_GROUPS: { key: keyof SiteChanges<unknown>; label: string; tone: Tone; hint?: string }[] = [
+  { key: "added", label: "New", tone: "critical" },
+  { key: "gone", label: "No longer found", tone: "good" },
+  { key: "still", label: "Still there", tone: "medium" },
+  { key: "notCheckedBefore", label: "Not checked last time", tone: "neutral", hint: "The last scan could not find these, so they may be older." },
+  { key: "notCheckedAgain", label: "Not checked again", tone: "neutral", hint: "This scan could not check these well enough, so they may still be there." },
+];

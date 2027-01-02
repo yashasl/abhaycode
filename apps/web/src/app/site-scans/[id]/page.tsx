@@ -1,8 +1,10 @@
 import { type SiteEvidence, siteResultNotice, type SkippedAddress } from "@abhay/core";
+import { getDatabase } from "#backend/connections.ts";
 import { loadRecord } from "#backend/page-data.ts";
-import { getSiteScan } from "#backend/queries.ts";
+import { getSiteChanges, getSiteScan } from "#backend/queries.ts";
 import { AutoRefresh } from "#frontend/components/auto-refresh.tsx";
 import { StopSiteScan } from "#frontend/components/site-actions.tsx";
+import { SiteChanges } from "#frontend/components/site-changes.tsx";
 import { SiteResults } from "#frontend/components/site-results.tsx";
 import { Badge, Facts, Notice, PageHeader } from "#frontend/components/ui.tsx";
 import { count, formatDuration, formatTime, SITE_SCAN_STATUS } from "#frontend/lib/format.ts";
@@ -14,6 +16,7 @@ export default async function SiteScanPage({ params }: { params: Promise<{ id: s
   const { site } = scan;
   const active = scan.status === "queued" || scan.status === "running";
   const status = SITE_SCAN_STATUS[scan.status];
+  const changes = active ? null : await getSiteChanges(getDatabase(), scan.id);
   return (
     <>
       <PageHeader
@@ -34,6 +37,7 @@ export default async function SiteScanPage({ params }: { params: Promise<{ id: s
       {scan.status === "failed" && <div className="mb-6"><Notice tone="critical" title="The scan did not finish">{scan.reason}</Notice></div>}
       {scan.status === "stopped" && <div className="mb-6"><Notice title="The scan was stopped">{scan.reason}</Notice></div>}
       {scan.evidenceDeletedAt && <div className="mb-6"><Notice title="The evidence was deleted">It was older than you chose to keep it. Scan the website again to see current details.</Notice></div>}
+      {changes && <SiteChanges changes={changes} previous={{ id: changes.previous.id, time: changes.previous.endedAt ?? changes.previous.createdAt }} />}
       {scan.checks.length > 0 && (
         <SiteResults
           checks={scan.checks}
