@@ -23,6 +23,8 @@ export interface Report {
   items: ReportItem[];
   /** Which scans the results come from, and what each one read. */
   sources: string[];
+  /** What changed on the websites since the scan before. */
+  changes?: string[];
   /** Checks that could not be done, with the reason. */
   notTested: string[];
   /** Problems that are not in the list, such as dismissed ones. */
@@ -92,7 +94,7 @@ export function reportToHtml(report: Report): string {
 <div class="notice"><p>${e(REPORT_NOTICE)}</p></div>
 <h2>Results</h2>
 ${items.length > 0 ? items.map(article).join("\n") : `<p>${e(NOTHING_FOUND)}</p>`}
-${list("Could not be checked", report.notTested)}${list("Not in this list", report.leftOut)}${list("Where these results come from", report.sources)}</body>
+${list("Since the scan before", report.changes ?? [])}${list("Could not be checked", report.notTested)}${list("Not in this list", report.leftOut)}${list("Where these results come from", report.sources)}</body>
 </html>
 `;
 }
@@ -129,6 +131,6 @@ export function reportToMarkdown(report: Report): string {
       e(item.detail), "",
       ...line("Why it matters", item.why), ...line("How to fix it", item.fix), ...line("How sure", item.confidence),
     ]),
-    ...list("Could not be checked", report.notTested), ...list("Not in this list", report.leftOut), ...list("Where these results come from", report.sources),
+    ...list("Since the scan before", report.changes ?? []), ...list("Could not be checked", report.notTested), ...list("Not in this list", report.leftOut), ...list("Where these results come from", report.sources),
   ].join("\n");
 }

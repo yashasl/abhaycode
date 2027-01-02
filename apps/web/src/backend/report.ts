@@ -1,4 +1,5 @@
-import { CONFIDENCE_LABELS, type Confidence, type FindingStatus, type Report, type ReportItem, type Severity, siteCheckInfo, type SiteEvidence, siteResultNotice } from "@abhay/core";
+import { CONFIDENCE_LABELS, type Confidence, type FindingStatus, type Report, type ReportItem, type Severity, siteCheckInfo, type SiteChanges, type SiteEvidence, siteResultNotice } from "@abhay/core";
+import { CHANGE_GROUPS } from "#frontend/lib/format.ts";
 import { placeOf } from "./results.ts";
 
 interface CodeScan {
@@ -9,6 +10,8 @@ interface CodeScan {
 }
 interface Site {
   host: string;
+  /** Compared with the scan before, when there is one. */
+  changes?: (SiteChanges<{ title: string }> & { previous: { endedAt: Date | null; createdAt: Date } }) | null;
   scans: {
     endedAt: Date | null;
     createdAt: Date;
@@ -21,6 +24,14 @@ interface Site {
 }
 
 const number = (count: number, one: string): string => `${count} ${one}${count === 1 ? "" : "s"}`;
+
+/** One line with the numbers, then the names of what is new and what is gone. */
+function changeLines({ host, changes }: Site, format: (time: Date) => string): string[] {
+  if (!changes) return [];
+  const numbers = CHANGE_GROUPS.flatMap(({ key, label }) => (changes[key].length > 0 ? [`${label}: ${changes[key].length}`] : []));
+  const names = CHANGE_GROUPS.filter(({ key }) => key === "added" || key === "gone").flatMap(({ key, label }) => changes[key].map(({ title }) => `${label} on ${host}: ${title}`));
+  return [`${host}, compared with ${format(changes.previous.endedAt ?? changes.previous.createdAt)}. ${numbers.join(", ") || "No open problems in both scans"}.`, ...names];
+}
 
 /** Collects the open results of the newest scans. Code, snippets and evidence are left out, because a report is made to be shared. */
 export function buildReport(name: string, now: Date, codeScan: CodeScan | null, sites: Site[], format: (time: Date) => string): Report {
@@ -43,6 +54,7 @@ export function buildReport(name: string, now: Date, codeScan: CodeScan | null, 
       codeScan ? `Code: scanned on ${format(codeScan.endedAt ?? now)}.` : "Code: not scanned yet.",
       ...sites.map(({ host, scans: [scan] }) => (scan ? `${host}: ${siteResultNotice(format(scan.endedAt ?? scan.createdAt), scan.pagesChecked, scan.pagesSkipped)}${scan.reason ? ` The scan did not finish: ${scan.reason}` : ""}` : `${host}: not scanned yet.`)),
     ],
+    changes: sites.flatMap((site) => changeLines(site, format)),
     notTested: [
       ...(codeScan?.warnings ?? []),
       ...scanned.flatMap(({ host, scan }) => scan.checks.map(({ check, note }) => `${siteCheckInfo(check)?.title ?? check} (${host})${note ? `: ${note}` : ""}`)),

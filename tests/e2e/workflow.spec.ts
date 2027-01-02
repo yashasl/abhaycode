@@ -176,8 +176,28 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   expect(await page.content()).not.toContain("9aQ2xT7bLm4VnR8kWc3ZpY6d");
   expect(await page.locator("a[href*='example.net'], a[href^='http://'], img").count()).toBe(0);
 
+  // An earlier scan, made here: it had the same key and one more problem.
+  const client = new pg.Client({ connectionString: testDatabaseUrl("abhay_test_e2e") });
+  await client.connect();
+  try {
+    const older = crypto.randomUUID();
+    const newer = page.url().split("/").at(-1);
+    await client.query(`INSERT INTO "SiteScan" ("id", "siteId", "host", "level", "status", "limits", "pagesChecked", "endedAt", "createdAt") SELECT $1, "siteId", "host", "level", "status", "limits", "pagesChecked", "startedAt", "createdAt" - interval '1 millisecond' FROM "SiteScan" WHERE "id" = $2`, [older, newer]);
+    await client.query(`INSERT INTO "SiteCheck" ("id", "scanId", "check", "state", "tool") SELECT gen_random_uuid(), $1, "check", "state", "tool" FROM "SiteCheck" WHERE "scanId" = $2`, [older, newer]);
+    const copy = (title: string, fingerprint: string) => client.query(`INSERT INTO "SiteFinding" ("id", "scanId", "check", "state", "severity", "confidence", "title", "detail", "evidence", "tools", "fingerprint", "position") SELECT gen_random_uuid(), $1, "check", "state", "severity", "confidence", ${title}, "detail", "evidence", "tools", ${fingerprint}, "position" FROM "SiteFinding" WHERE "scanId" = $2 AND "title" LIKE 'A secret key is in a public file%' ORDER BY "position" LIMIT 1`, [older, newer]);
+    await copy('"title"', '"fingerprint"');
+    await copy("'An old problem'", "'e2e-old'");
+  } finally {
+    await client.end();
+  }
+  await page.reload();
+  const changes = page.getByRole("region", { name: "Since the last scan" });
+  await expect(changes.getByRole("list", { name: "No longer found" }).getByRole("link", { name: "An old problem" })).toBeVisible();
+  await expect(changes.getByText("Still there: 1")).toBeVisible();
+  await expect(changes.getByRole("list", { name: "New", exact: true }).getByRole("link", { name: /PHP 7\.4/ }).first()).toBeVisible();
+
   // One finding: meaning, evidence, an explanation after an agreement, and a decision that stays.
-  await page.getByRole("link", { name: /PHP 7\.4/ }).first().click();
+  await page.getByRole("heading", { name: /PHP 7\.4/ }).first().getByRole("link").click();
   await expect(page.getByRole("heading", { name: "How to fix it" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What Abhay saw" })).toBeVisible();
   const ask = page.getByRole("button", { name: "Ask the AI to explain this" });
@@ -195,7 +215,7 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
 
   // From the website to the code, and one check again on the live website.
   await page.getByRole("link", { name: "Results", exact: true }).click();
-  await page.getByRole("link", { name: "Other websites can show your pages inside theirs" }).click();
+  await page.getByRole("heading", { name: "Other websites can show your pages inside theirs" }).getByRole("link").click();
   const place = page.getByRole("region", { name: "Where this is in your code" });
   await expect(place.getByText("Likely", { exact: true })).toBeVisible();
   await expect(place.getByText(/^src\/app\.js:\d+$/)).toBeVisible();
@@ -237,6 +257,7 @@ test("proves a website, scans it only after a confirmation, stops a scan and rea
   await report.setContent(text);
   await expect(report.getByRole("heading", { name: "Security report: Sample project" })).toBeVisible();
   for (const title of ["SQL injection", /A secret key is in a public file/]) await expect(report.getByRole("heading", { name: title }).first()).toBeVisible();
+  await expect(report.getByText("No longer found on shop.example.com: An old problem")).toBeVisible();
   expect(await report.locator("a, img, script, form").count()).toBe(0);
   await report.close();
   await page.getByRole("link", { name: /^Website \(/ }).click();

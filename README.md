@@ -50,6 +50,10 @@ npm run abhay -- check-site <address> --report report.html   # or: report.md
 7. For headers, cookies and the setting for other websites (CORS), choose **Fix this in the code**. You review the change as for every other fix. Abhay then starts your app without internet, with and without the change, and repeats the website check on both.
 8. Put the new version online and choose **Check again**. Only this check of the live website can say "No longer found on the site".
 
+### See what changed
+
+Scan the same website again, and the results start with **Since the last scan**: what is new, what is no longer found and what is still there. When a check could not run again, when the scan stopped early or when it read fewer pages, Abhay says "Not checked again" and does not call the problem gone. The saved report has the same comparison.
+
 ### Save a report
 
 On the page with all results, **Save the report** gives you one file with every open problem, why it matters and how to fix it. Open it in any browser to read it, or print it there as a PDF. **Save as Markdown** gives the same as text. The report has no code, no evidence and no found keys, but it names weak places, so share it only with people you trust.

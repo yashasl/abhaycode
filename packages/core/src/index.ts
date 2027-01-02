@@ -8,3 +8,4 @@ export * from "./website.ts";
 export * from "./report.ts";
 export * from "./site-checks.ts";
 export * from "./site-links.ts";
+export * from "./site-changes.ts";
