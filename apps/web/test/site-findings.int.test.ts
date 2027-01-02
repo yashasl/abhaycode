@@ -7,7 +7,7 @@ import { addSite, createDatabase, type Database, deleteOldEvidence, endSiteScan 
 import { startWorker } from "@abhay/worker";
 import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
 import { createTestDatabase } from "../../../tests/support/database.ts";
-import { getProjectResults } from "../src/backend/queries.ts";
+import { getProjectResults, getSiteChanges } from "../src/backend/queries.ts";
 import { GET as saveReport } from "../src/app/api/projects/[id]/report/route.ts";
 import { api } from "./api.ts";
 
@@ -149,4 +149,26 @@ it("saves a report as a file, with text of the website as plain text and without
   expect((await get("?format=pdf")).status).toBe(400);
   expect((await api("GET", `/api/projects/${crypto.randomUUID()}/report`)).status).toBe(404);
   expect((await api("GET", `/api/projects/${projectId}/report`, undefined, { host: "evil.example" })).status).toBe(403);
+});
+
+it("compares a scan with the one before it, and not with a check of one problem or another website", async () => {
+  const titles = async (id: string) => {
+    const changes = await getSiteChanges(db, id);
+    return changes && { previous: changes.previous.id, added: changes.added.map((entry) => entry.fingerprint), still: changes.still.map((entry) => entry.fingerprint), gone: changes.gone.map((entry) => entry.fingerprint), notCheckedAgain: changes.notCheckedAgain.map((entry) => entry.fingerprint) };
+  };
+  const first = await saveScan([finding("a"), finding("b"), finding("c")]);
+  expect(await getSiteChanges(db, first.id)).toBeNull();
+  const recheck = await saveScan([]);
+  await db.siteScan.update({ where: { id: recheck.id }, data: { recheckOfId: first.findings[0]?.id ?? null } });
+  expect(await getSiteChanges(db, recheck.id)).toBeNull();
+  const second = await saveScan([finding("b"), finding("d")]);
+  expect(await titles(second.id)).toEqual({ previous: first.id, added: ["d"], still: ["b"], gone: ["a", "c"], notCheckedAgain: [] });
+
+  // A scan that stopped early cannot say that something is gone.
+  const third = await saveScan([]);
+  await db.siteScan.update({ where: { id: third.id }, data: { status: "stopped", reason: "The site became slow." } });
+  expect(await titles(third.id)).toEqual({ previous: second.id, added: [], still: [], gone: [], notCheckedAgain: ["b", "d"] });
+
+  siteId = (await addSite(db, { projectId, address: "https://other.example.com" })).site.id;
+  expect(await getSiteChanges(db, (await saveScan([finding("a")])).id)).toBeNull();
 });

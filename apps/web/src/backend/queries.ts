@@ -1,5 +1,5 @@
-import type { Report } from "@abhay/core";
-import type { Database } from "@abhay/db";
+import { compareSiteScans, type Report, type SiteChanges } from "@abhay/core";
+import type { Database, SiteFinding } from "@abhay/db";
 import { formatTime } from "#frontend/lib/format.ts";
 import { buildReport } from "./report.ts";
 import { mergeResults, type ProjectResults } from "./results.ts";
@@ -76,6 +76,20 @@ export const getSiteFinding = (db: Database, id: string) =>
     where: { id },
     include: { scan: { include: { site: { include: { project: true } } } }, explanations: { orderBy: { createdAt: "desc" }, take: 5 }, link: { include: { finding: true } }, rechecks: { orderBy: { createdAt: "desc" }, take: 1, include: { checks: true, findings: true } } },
   });
+
+export interface ChangesSince extends SiteChanges<SiteFinding> {
+  previous: { id: string; endedAt: Date | null; createdAt: Date };
+}
+
+/** Compares a scan with the one before it that has results. Checks of a single problem do not count as scans. */
+export async function getSiteChanges(db: Database, scanId: string): Promise<ChangesSince | null> {
+  const include = { checks: true, findings: { orderBy: { position: "asc" } } } as const;
+  const newer = await db.siteScan.findUnique({ where: { id: scanId, recheckOfId: null, checks: { some: {} } }, include });
+  const older = newer && (await db.siteScan.findFirst({ where: { siteId: newer.siteId, recheckOfId: null, checks: { some: {} }, createdAt: { lt: newer.createdAt } }, orderBy: { createdAt: "desc" }, include }));
+  if (!newer || !older) return null;
+  const compared = (scan: typeof newer) => ({ ...scan, finished: scan.status === "completed" && !scan.reason });
+  return { previous: { id: older.id, endedAt: older.endedAt, createdAt: older.createdAt }, ...compareSiteScans(compared(older), compared(newer)) };
+}
 
 /** The newest finished scan of the code and of each website. */
 const newestScans = (db: Database, projectId: string) =>
